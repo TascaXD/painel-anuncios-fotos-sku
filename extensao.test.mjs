@@ -1,0 +1,205 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { applyCatalog, assignTitle, buildCatalog, mergeCatalogs } from "./extensao/catalogo.js";
+import { loadPhotoBitmap } from "./extensao/image-loader.js";
+import { capacityAssessment } from "./extensao/matching.js";
+import { readLimitedBytes } from "./extensao/response-limits.js";
+import { loadGallery } from "./extensao/sources.js";
+import { replaceBlackBackdrop } from "./extensao/photos.js";
+
+function photoFixture() {
+  const width = 100;
+  const height = 100;
+  const data = new Uint8ClampedArray(width * height * 4);
+  const black = [0, 0, 0];
+  const fill = (left, top, right, bottom, [r, g, b]) => {
+    for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
+      data.set([r, g, b, 255], (y * width + x) * 4);
+    }
+  };
+  fill(0, 0, width, height, black);
+  const pixel = (x, y) => [...data.slice((y * width + x) * 4, (y * width + x) * 4 + 3)];
+  return { width, height, data, fill, pixel };
+}
+
+test("o fundo dentro da volta do cabo clareia e o cabo e os botões ficam intactos", () => {
+  const photo = photoFixture();
+  const cable = [39, 39, 41];
+  const blue = [0, 110, 210];
+  const black = [0, 0, 0];
+  const white = [255, 255, 255];
+  photo.fill(38, 14, 62, 42, cable);
+  photo.fill(41, 17, 59, 42, black);
+  photo.fill(20, 40, 80, 86, blue);
+  photo.fill(44, 54, 56, 65, black);
+  assert.equal(replaceBlackBackdrop(photo), true);
+  assert.deepEqual(photo.pixel(0, 0), white);
+  assert.deepEqual(photo.pixel(50, 26), white);
+  assert.deepEqual(photo.pixel(39, 23), cable);
+  assert.deepEqual(photo.pixel(50, 54), black);
+  assert.deepEqual(photo.pixel(30, 59), blue);
+});
+
+test("a conversão preserva um acessório preto que só tem uma borda fina em todo o contorno", () => {
+  const photo = photoFixture();
+  photo.fill(30, 24, 68, 58, [42, 42, 42]);
+  photo.fill(31, 25, 67, 57, [0, 0, 0]);
+  assert.equal(replaceBlackBackdrop(photo), true);
+  assert.deepEqual(photo.pixel(50, 46), [0, 0, 0]);
+  assert.deepEqual(photo.pixel(28, 40), [255, 255, 255]);
+});
+
+test("um contorno quase preto do produto continua visível ao lado de um fundo preto puro", () => {
+  const photo = photoFixture();
+  const edge = [13, 13, 16];
+  photo.fill(22, 30, 76, 75, edge);
+  photo.fill(24, 32, 74, 73, [36, 36, 39]);
+  assert.equal(replaceBlackBackdrop(photo), true);
+  assert.deepEqual(photo.pixel(21, 47), [255, 255, 255]);
+  assert.deepEqual(photo.pixel(22, 47), edge);
+});
+
+const header = "Handle,Title,Variant SKU,Variant Barcode,Option1 Value\n";
+const csv = (...rows) => header + rows.join("\n");
+
+function selectedProduct(product) {
+  const item = { sku: "777" };
+  assignTitle(item, product, "catalog");
+  item.gallery = { manual: true, photos: ["https://example.com/azul.jpg"] };
+  item.selected = [...item.gallery.photos];
+  item.exported = 1;
+  item.searchVersion = 29;
+  return item;
+}
+
+test("substituir modelo e cor sem EAN invalida a galeria manual, seleção e exportação", () => {
+  const previous = buildCatalog(csv("mouse-xz-100,Mouse XZ-100 Azul,777,,Azul"));
+  const next = buildCatalog(csv("mouse-xz-200,Mouse XZ-200 Vermelho,777,,Vermelho"));
+  const item = selectedProduct(previous[777][0]);
+  assert.equal(applyCatalog(item, next), true);
+  assert.equal(item.title, "Mouse XZ-200 Vermelho");
+  for (const field of ["gallery", "selected", "exported"]) assert.equal(item[field], undefined);
+  assert.equal(item.searchVersion, 0);
+});
+
+test("alterar somente a referência, sem EAN e sem mudar o handle, invalida a seleção", () => {
+  const item = selectedProduct({ title: "Mouse XZ-100", handle: "mouse", description: "" });
+  assignTitle(item, { title: "Mouse XZ-200", handle: "mouse" }, "catalog");
+  assert.equal(item.gallery, undefined);
+  assert.equal(item.selected, undefined);
+});
+
+test("reaplicar o mesmo cadastro preserva a galeria, a seleção e a exportação", () => {
+  const original = buildCatalog(csv("mouse-xz-100,Mouse XZ-100 Azul,777,,Azul"));
+  const item = selectedProduct(original[777][0]);
+  const { gallery, selected } = item;
+  assert.equal(applyCatalog(item, original), false);
+  assert.equal(item.searchVersion, 29);
+  assert.equal(item.gallery, gallery);
+  assert.equal(item.selected, selected);
+  assert.equal(item.exported, 1);
+});
+
+test("complementar o título com a mesma referência preserva a seleção", () => {
+  const item = selectedProduct({ title: "Mouse Azul - XZ-100", handle: "mouse", variant: "Azul" });
+  const { gallery, selected } = item;
+  assignTitle(item, { title: "Mouse óptico azul - XZ100", handle: "mouse-xz-100", variant: "azul" }, "catalog");
+  assert.equal(item.gallery, gallery);
+  assert.equal(item.selected, selected);
+  assert.equal(item.exported, 1);
+});
+
+test("variantes em partes diferentes do CSV ficam disponíveis para escolha", () => {
+  const first = csv("mouse,Mouse XZ-100,777,,Azul");
+  const second = csv("mouse,,777,,Vermelho");
+  const result = buildCatalog([{ name: "parte-1.csv", text: first }, { name: "parte-2.csv", text: second }]);
+  assert.deepEqual(result[777].map((option) => option.variant), ["Azul", "Vermelho"]);
+  const item = selectedProduct(result[777][0]);
+  applyCatalog(item, result);
+  assert.equal(item.title, "");
+  assert.equal(item.gallery, undefined);
+});
+
+test("uma importação parcial preserva SKUs ausentes e registra os EANs divergentes", () => {
+  const previous = buildCatalog(csv("cabo,Cabo,888,,Default Title"));
+  const additions = ["7891234567890", "7901234567890"].map((ean) =>
+    buildCatalog(csv(`mouse,Mouse XZ-100,777,${ean},Azul`)));
+  const merged = mergeCatalogs(previous, additions);
+  assert.equal(merged[888][0].title, "Cabo");
+  assert.equal(merged[777][0].barcode, "");
+  assert.deepEqual(merged[777][0].barcodeOptions, ["7891234567890", "7901234567890"]);
+});
+
+test("trocar um EAN conhecido invalida a seleção mesmo com o título e o modelo iguais", () => {
+  const product = { title: "Mouse XZ-100", handle: "mouse", barcode: "7891234567890" };
+  const item = selectedProduct(product);
+  assignTitle(item, { ...product, barcode: "7901234567890" }, "catalog");
+  assert.equal(item.gallery, undefined);
+  assert.equal(item.selected, undefined);
+});
+
+test("capacidades diferentes de RAM e SSD entram em conflito", () => {
+  assert.equal(capacityAssessment("Memória RAM DDR4 16 GB", "Memória RAM DDR4 8 GB").conflict, true);
+  assert.equal(capacityAssessment("SSD NVMe 1 TB", "SSD NVMe 512 GB").conflict, true);
+  assert.equal(capacityAssessment("SSD NVMe 1 TB", "SSD NVMe 1000 GB").conflict, false);
+});
+
+function streamedResponse(chunks, headers) {
+  let cancelled = false;
+  const body = new ReadableStream({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(Uint8Array.from(chunk));
+    },
+    cancel() { cancelled = true; }
+  });
+  return { response: new Response(body, { headers }), cancelled: () => cancelled };
+}
+
+test("o leitor cancela respostas acima do limite mesmo sem Content-Length ou com valor incorreto", async () => {
+  for (const headers of [{}, { "Content-Length": "1" }, { "Content-Length": "999" }]) {
+    const { response, cancelled } = streamedResponse([[1, 2], [3, 4]], headers);
+    await assert.rejects(readLimitedBytes(response, 3, "A página"), /ultrapassa o limite/);
+    assert.equal(cancelled(), true);
+  }
+  const valid = await readLimitedBytes(new Response("texto"), 5, "A página");
+  assert.equal(new TextDecoder().decode(valid), "texto");
+});
+
+test("a galeria rejeita o HTML acima de 8 MB antes de chamar o parser", async (t) => {
+  const { response, cancelled } = streamedResponse([[60, 62]], {
+    "Content-Type": "text/html", "Content-Length": String(9 * 1024 * 1024)
+  });
+  t.mock.method(globalThis, "fetch", async () => response);
+  await assert.rejects(loadGallery("https://www.kabum.com.br/produto/123/mouse", { title: "Mouse" }), /página ultrapassa o limite de 8 MB/);
+  assert.equal(cancelled(), true);
+});
+
+function pngHeader(width, height) {
+  const data = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const view = new DataView(data.buffer);
+  view.setUint32(16, width);
+  view.setUint32(20, height);
+  return data;
+}
+
+test("o carregador rejeita imagens acima do limite antes da decodificação e segue com as válidas", async (t) => {
+  const jpeg = Uint8Array.from([255, 216, 255, 192, 0, 11, 8, 3, 232, 3, 232, 1, 1, 17, 0, 255, 217]);
+  const requests = new Map([
+    ["dimensoes", () => new Response(pngHeader(5000, 5000))],
+    ["bytes", () => new Response(jpeg, { headers: { "Content-Length": String(17 * 1024 * 1024) } })],
+    ["valida", () => new Response(jpeg, { headers: { "Content-Type": "application/octet-stream" } })]
+  ]);
+  t.mock.method(globalThis, "fetch", async (url) => requests.get(url)());
+  let decoded = 0;
+  globalThis.createImageBitmap = async (blob) => {
+    decoded++;
+    assert.equal(blob.type, "image/jpeg");
+    return { width: 1000, height: 1000, close() {} };
+  };
+  t.after(() => { delete globalThis.createImageBitmap; });
+  const results = await Promise.allSettled([...requests.keys()].map((url) => loadPhotoBitmap(url)));
+  assert.match(results[0].reason.message, /24 megapixels/);
+  assert.match(results[1].reason.message, /16 MB/);
+  assert.equal(results[2].value.bitmap.width, 1000);
+  assert.equal(decoded, 1);
+});
