@@ -207,8 +207,8 @@ export function productBounds(bitmap) {
   return { x, y, width: endX - x, height: endY - y };
 }
 
-async function framedPhoto(url, size, timeout) {
-  const { bitmap } = await loadPhotoBitmap(url, { timeout });
+async function framedPhoto(url, size, timeout, signal) {
+  const { bitmap } = await loadPhotoBitmap(url, { timeout, signal });
   const originalWidth = bitmap.width;
   const originalHeight = bitmap.height;
   try {
@@ -238,9 +238,10 @@ export async function photoPreview(url) {
   return { blob, width, height };
 }
 
-export async function toJpeg(url) {
-  const { canvas } = await framedPhoto(url, outputSize, 20000);
+export async function toJpeg(url, { signal } = {}) {
+  const { canvas } = await framedPhoto(url, outputSize, 20000, signal);
   for (let quality = 92; ; quality = Math.max(45, quality - 5)) {
+    signal?.throwIfAborted();
     const blob = await canvas.convertToBlob({ type: "image/jpeg", quality: quality / 100 });
     if (blob.size <= 100 * 1024 || quality === 45) return blob;
   }

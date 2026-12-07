@@ -1,0 +1,965 @@
+import { applyCatalog, assignTitle, buildCatalog, mergeCatalogs } from "./catalogo.js";
+import { includesReference, isVinikHub, poweraPartFamily, poweraPartNumber, productReference, sameBarcode, searchBarcode, searchPhrase, variantConflict } from "./matching.js";
+import { catalogWarnings, confirmPartNumbers, extractProductGallery, findSources, imageIdentity, loadGallery, validateGallery } from "./sources.js";
+import { chooseGallery, deduplicateGallery, galleryConfidence, minimumPhotoSize } from "./gallery-quality.js";
+import { downloadPhoto, photoPreview, toJpeg } from "./photos.js";
+import { kabumPhotoKey } from "./kabum.js";
+
+const get = (selector) => document.querySelector(selector);
+const queue = get("#queue");
+const dialog = get("#source-dialog");
+const photoDialog = get("#photo-dialog");
+const zoomImage = get("#photo-dialog-image");
+const zoomStatus = get("#photo-dialog-status");
+let zoomRequest;
+let zoomImageUrl;
+const stateKey = "fotosPorSku";
+const catalogKey = "catalogoShopify";
+const initialCatalogKey = "catalogoInicialComDescricoes";
+const stored = await chrome.storage.local.get([stateKey, catalogKey, initialCatalogKey]);
+const state = stored[stateKey] || { queue: [] };
+let catalog = stored[catalogKey];
+let saving = Promise.resolve();
+let notice;
+let dialogItem;
+let updatingCatalog = false;
+let bulkDownloading = false;
+const elements = new Map();
+const jobs = new Map();
+const searchVersion = 29;
+const galleryValidationVersion = 13;
+const statusBySku = new Map();
+let workers = 0;
+const previewCache = new Map();
+const previewCallbacks = new WeakMap();
+const previewObserver = new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    previewObserver.unobserve(entry.target);
+    if (entry.target.isConnected) previewCallbacks.get(entry.target)?.();
+  }
+}, { rootMargin: "150px" });
+
+function cachedPreview(url) {
+  let preview = previewCache.get(url);
+  if (!preview) {
+    preview = photoPreview(url).catch((error) => {
+      previewCache.delete(url);
+      throw error;
+    });
+    if (previewCache.size >= 96) previewCache.delete(previewCache.keys().next().value);
+    previewCache.set(url, preview);
+  }
+  return preview;
+}
+
+if (/^https:\/\/admin\.shopify\.com\/store\/[\w-]+$/.test(state.home || "")) get("#shopify-link").href = state.home + "/products";
+
+function save(includeCatalog = false) {
+  const data = { [stateKey]: structuredClone(state) };
+  if (includeCatalog) data[catalogKey] = catalog;
+  const write = saving.then(() => chrome.storage.local.set(data));
+  saving = write.catch(() => {});
+  return write;
+}
+
+function report(message) {
+  const status = get("#status");
+  clearTimeout(notice);
+  status.textContent = message;
+  status.hidden = !message;
+  if (message) notice = setTimeout(() => { status.hidden = true; }, 6500);
+}
+
+function node(tag, text, className) {
+  const element = document.createElement(tag);
+  if (text) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+function button(label, onClick, className = "") {
+  const element = node("button", label, className);
+  element.type = "button";
+  element.addEventListener("click", onClick);
+  return element;
+}
+
+function external(label, url, className = "") {
+  const link = node("a", label, className);
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  return link;
+}
+
+function catalogMatches(item) {
+  return catalog && Object.hasOwn(catalog.products, item.sku) ? catalog.products[item.sku] : [];
+}
+
+function renderCatalog() {
+  get("#catalog-count").textContent = catalog ? `· ${catalog.count.toLocaleString("pt-BR")}` : "";
+  get("#catalog-status").textContent = catalog
+    ? `${catalog.count.toLocaleString("pt-BR")} SKUs · Atualizado em ${new Date(catalog.updatedAt).toLocaleString("pt-BR")}`
+    : "Importe o catálogo Shopify em CSV para preencher os títulos.";
+  get("#update-catalog").textContent = catalog ? "Atualizar catálogo CSV" : "Importar catálogo CSV";
+  get("#update-catalog").disabled = updatingCatalog;
+  get("#add-catalog").disabled = updatingCatalog;
+  renderOverview();
+}
+
+function readyItems() {
+  return state.queue.filter((item) => galleryReady(item) && item.gallery?.photos.length && !jobs.has(item.sku));
+}
+
+function allPhotosSelected(items) {
+  return items.length > 0 && items.every((item) => item.selected?.length === item.gallery.photos.length);
+}
+
+function renderOverview() {
+  const withoutPhotos = state.queue.filter((item) => !galleryReady(item) || !item.gallery.photos.length);
+  const missing = withoutPhotos.filter((item) => !jobs.has(item.sku));
+  const searching = withoutPhotos.length - missing.length;
+  get("#missing-count").textContent = String(missing.length);
+  get("#missing-status").textContent = searching ? `Buscando fotos para ${searching} SKU(s)…` :
+    !state.queue.length ? "Adicione SKUs para começar." : missing.length ? "" : "Todos os SKUs da fila têm fotos.";
+  const list = get("#missing-skus");
+  const key = JSON.stringify(missing.map((item) => item.sku));
+  if (list.dataset.skus !== key) {
+    list.dataset.skus = key;
+    list.replaceChildren(...missing.map(({ sku }) => button(sku, () => {
+      const card = elements.get(sku);
+      card?.focus({ preventScroll: true });
+      card?.scrollIntoView({ block: "start" });
+    })));
+  }
+  const ready = readyItems();
+  const selected = ready.reduce((count, item) => count + (item.selected?.length || 0), 0);
+  const blocked = bulkDownloading || updatingCatalog;
+  const selectAll = get("#select-all");
+  selectAll.disabled = blocked || !ready.length;
+  selectAll.textContent = allPhotosSelected(ready) ? "Desselecionar todas as fotos" : "Selecionar todas as fotos";
+  const download = get("#download-marked");
+  download.disabled = blocked || !selected;
+  download.textContent = bulkDownloading ? "Baixando em lote…" :
+    selected ? `Baixar fotos selecionadas (${selected})` : "Baixar fotos selecionadas";
+}
+
+function renderQueue() {
+  get("#clear-queue").disabled = !state.queue.length;
+  get("#count").textContent = String(state.queue.length);
+  get("#empty").hidden = Boolean(state.queue.length);
+  const keep = new Set(state.queue.map((item) => item.sku));
+  for (const [sku, card] of elements) {
+    if (keep.has(sku)) continue;
+    card.querySelectorAll(".photo img").forEach((image) => previewObserver.unobserve(image));
+    card.remove();
+    elements.delete(sku);
+  }
+  for (const item of state.queue) if (!elements.has(item.sku)) renderCard(item);
+  renderOverview();
+}
+
+function renderCard(item, refocus) {
+  if (!state.queue.includes(item)) return;
+  const card = node("article", "", "product");
+  card.dataset.sku = item.sku;
+  card.tabIndex = -1;
+  const header = node("header", "", "product-header");
+  const description = node("div");
+  const job = jobs.get(item.sku);
+  const heading = node("div", "", "sku-line");
+  heading.append(node("p", `SKU ${item.sku}`, "sku"));
+  const gallery = galleryReady(item) ? item.gallery : null;
+  const hasCatalogPhotos = shopifyPhotos(item).length > 0;
+  const currentEvidence = gallery?.validationVersion === galleryValidationVersion && !gallery.confidenceUnverified;
+  const { score, evidence } = galleryConfidence(currentEvidence || gallery?.fromShopifyCatalog ? gallery : null,
+    { hasCatalogPhotos, barcode: searchBarcode(item) });
+  if (hasCatalogPhotos && (!gallery || gallery.fromShopifyCatalog)) {
+    heading.append(node("span", "Fotos já cadastradas no Shopify", "source-match"));
+  } else if (!currentEvidence && job) {
+    heading.append(node("span", "Avaliando…", "confidence-pending"));
+  } else if (score !== null || item.galleryAssessment === "conflict") {
+    const rating = score ?? 3;
+    const confidence = node("span", `Confiança ${rating}/10`, "gallery-confidence");
+    confidence.dataset.level = rating >= 8 ? "high" : rating >= 4 ? "medium" : "low";
+    heading.append(confidence);
+  }
+  if (item.galleryAssessment === "blocked" && !job) {
+    heading.append(node("span", "Fonte bloqueada", "confidence-pending"));
+  }
+  description.append(heading);
+  if (item.title) {
+    description.append(node("h3", item.title));
+    if (item.variant) description.append(node("p", item.variant, "variant"));
+  } else {
+    description.append(node("h3", catalogMatches(item).length > 1 ? "Escolha o produto do Shopify" : "SKU sem título no catálogo"));
+  }
+  const remove = button("Excluir da fila", () => removeSku(item), "ghost danger");
+  remove.disabled = job?.type === "download" || updatingCatalog;
+  header.append(description, remove);
+  card.append(header);
+
+  const body = node("div", "", "photo-area");
+  if (item.barcodeOptions?.length) {
+    body.append(node("p", `EANs divergentes no CSV (${item.barcodeOptions.join(" e ")}). Confira o cadastro. A busca usa a referência e o título.`, "subtle warning"));
+  }
+  if (!item.title) renderMissing(body, item);
+  if (gallery) renderGallery(body, item, job, gallery.fromShopifyCatalog ? [] : evidence);
+  else if (job) body.append(node("p", job.type === "replace" ? "Carregando galeria…" : job.type === "queued" ? "Aguardando busca…" : "Buscando a melhor fonte…", "loading"));
+  else if (item.title) {
+    const message = item.candidates?.length ? "As fontes encontradas estão disponíveis para revisão." : "Nenhuma fonte confiável encontrada.";
+    if (!hasCatalogPhotos || statusBySku.has(item.sku)) {
+      body.append(node("p", statusBySku.get(item.sku) ||
+        (item.galleryAssessment === "blocked" ? "A loja bloqueou o carregamento da galeria." : missingFaxPhoto(item) || message), "subtle"));
+    }
+  }
+  card.append(body);
+  const footer = node("footer", "", "card-footer");
+  const actions = node("div", "", "actions");
+  if (item.gallery) actions.append(external("Verificar fonte ↗", item.gallery.url, "button"));
+  const replace = button(item.gallery ? "Substituir fonte" : "Escolher fonte", () => openSourceDialog(item), "ghost");
+  replace.dataset.openSource = "";
+  replace.disabled = Boolean(job && (job.type === "download" || job.type === "replace"));
+  actions.append(replace);
+  footer.append(actions);
+  if (item.gallery) {
+    const download = button("", () => beginDownload(item), "primary");
+    download.dataset.download = "";
+    footer.append(download);
+  }
+  card.append(footer);
+  const previous = elements.get(item.sku);
+  if (previous) {
+    previous.querySelectorAll(".photo img").forEach((image) => previewObserver.unobserve(image));
+    previous.replaceWith(card);
+  } else queue.append(card);
+  elements.set(item.sku, card);
+  updateDownload(item);
+  renderOverview();
+  if (refocus) card.querySelector(refocus)?.focus();
+}
+
+function renderMissing(body, item) {
+  const alternatives = catalogMatches(item);
+  if (alternatives.length > 1) {
+    const options = node("div", "", "actions");
+    for (const product of alternatives) {
+      const barcode = product.barcodeOptions?.length ? `EANs divergentes (${product.barcodeOptions.join(" e ")})` : product.barcode;
+      const label = [product.title, product.variant, barcode, product.handle].filter(Boolean).join(" · ");
+      options.append(button(label, () => setProduct(item, product, "catalog")));
+    }
+    body.append(options);
+    return;
+  }
+  const form = node("div", "", "fallback-title");
+  const input = node("input");
+  input.id = "title-" + item.sku;
+  input.placeholder = "Informe o título para buscar fotos";
+  input.setAttribute("aria-label", "Título do produto");
+  const commit = () => {
+    const title = input.value.trim();
+    if (title && state.queue.includes(item) && !item.title) setProduct(item, { title }, "manual");
+  };
+  input.addEventListener("change", commit);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commit();
+    }
+  });
+  form.append(input);
+  body.append(form);
+}
+
+function updateDownload(item) {
+  const download = elements.get(item.sku)?.querySelector("[data-download]");
+  if (!download) return;
+  const job = jobs.get(item.sku);
+  const count = item.selected?.length || 0;
+  download.textContent = job?.type === "download" ? "Baixando…" : count ? `Baixar fotos (${count})` : "Baixar fotos";
+  download.disabled = !count || Boolean(job) || bulkDownloading || updatingCatalog || !galleryReady(item);
+}
+
+function galleryReady(item) {
+  return item.gallery?.validationVersion >= 12;
+}
+
+function shopifyPhotos(item) {
+  return item.titleSource === "catalog"
+    ? (item.catalogPhotos || []).filter((url) => /^https:\/\/cdn\.shopify\.com\//i.test(url)) : [];
+}
+
+function resetPhotoZoom() {
+  zoomRequest?.abort();
+  zoomRequest = undefined;
+  zoomImage.hidden = true;
+  zoomImage.removeAttribute("src");
+  if (zoomImageUrl) URL.revokeObjectURL(zoomImageUrl);
+  zoomImageUrl = undefined;
+}
+
+async function openPhotoZoom(item, url, index, photoCount, title) {
+  resetPhotoZoom();
+  const request = new AbortController();
+  zoomRequest = request;
+  get("#photo-dialog-sku").textContent = `SKU ${item.sku}`;
+  get("#photo-dialog-title").textContent = `Foto ${index + 1} de ${photoCount}`;
+  zoomImage.alt = `Foto ${index + 1} de ${title}`;
+  zoomStatus.textContent = "Carregando foto ampliada…";
+  zoomStatus.hidden = false;
+  photoDialog.showModal();
+  try {
+    const blob = await toJpeg(url, { signal: request.signal });
+    if (!photoDialog.open || zoomRequest !== request) return;
+    zoomImageUrl = URL.createObjectURL(blob);
+    zoomImage.src = zoomImageUrl;
+    await zoomImage.decode();
+    if (!photoDialog.open || zoomRequest !== request) return;
+    zoomImage.hidden = false;
+    zoomStatus.hidden = true;
+  } catch {
+    if (photoDialog.open && zoomRequest === request) {
+      resetPhotoZoom();
+      zoomStatus.textContent = "Não foi possível abrir a foto ampliada.";
+    }
+  }
+}
+
+photoDialog.addEventListener("close", () => {
+  if (!photoDialog.open) resetPhotoZoom();
+});
+
+function renderGallery(body, item, job, evidence) {
+  const gallery = item.gallery;
+  const marker = node("div", "", "source-line");
+  marker.append(node("span", gallery.source || "KaBuM", "source-name"));
+  if (evidence.length) marker.append(node("span", evidence.join(", "), "source-match"));
+  if (gallery.partNumberEvidence) marker.append(external("Ficha do distribuidor ↗", gallery.partNumberEvidence));
+  if (gallery.title && gallery.title !== item.title) marker.append(node("span", gallery.title, "source-title"));
+  if (item.exported) marker.append(node("span", `${item.exported} baixada(s)`, "subtle"));
+  body.append(marker);
+  if (gallery.convertedBackdrop) body.append(node("p", "Fundo convertido para branco", "subtle"));
+  for (const note of gallery.notes || []) body.append(node("p", note, "subtle warning"));
+  if (statusBySku.get(item.sku)) body.append(node("p", statusBySku.get(item.sku), "subtle warning"));
+  else if (!job && !galleryReady(item)) body.append(node("p", "Confira a fonte antes de baixar estas fotos.", "subtle warning"));
+  const grid = node("div", "", "photos");
+  const photos = gallery.photos;
+  for (const [index, url] of photos.entries()) {
+    const tile = node("div", "", "photo");
+    const label = node("label", "", "photo-select");
+    const title = gallery.title || item.title;
+    const zoom = button("", () => openPhotoZoom(item, url, index, photos.length, title), "photo-zoom");
+    zoom.title = "Ampliar foto";
+    zoom.setAttribute("aria-label", `Ampliar foto ${index + 1}`);
+    zoom.setAttribute("aria-haspopup", "dialog");
+    const image = new Image();
+    const size = node("span", "Preparando prévia…");
+    const check = node("input");
+    check.type = "checkbox";
+    check.checked = Boolean(item.selected?.includes(url));
+    check.disabled = true;
+    check.setAttribute("aria-label", `Selecionar foto ${index + 1}`);
+    check.addEventListener("change", () => {
+      item.selected = photos.filter((photo) => photo === url ? check.checked : item.selected?.includes(photo));
+      updateDownload(item);
+      renderOverview();
+      save().catch((error) => report(error.message));
+    });
+    image.alt = `Foto ${index + 1} de ${title}`;
+    image.decoding = "async";
+    image.referrerPolicy = "no-referrer";
+    function describePhoto(width, height) {
+      if (Math.max(width, height) < minimumPhotoSize) {
+        if (check.checked && item.gallery === gallery) {
+          check.checked = false;
+          check.dispatchEvent(new Event("change"));
+        }
+        tile.remove();
+        return false;
+      }
+      size.textContent = `${width} × ${height}${Math.max(width, height) < 600 ? " · Baixa resolução" : ""}`;
+      return true;
+    }
+    previewCallbacks.set(image, async () => {
+      try {
+        const preview = await cachedPreview(url);
+        if (!image.isConnected || !describePhoto(preview.width, preview.height)) return;
+        const objectUrl = URL.createObjectURL(preview.blob);
+        image.addEventListener("load", () => {
+          URL.revokeObjectURL(objectUrl);
+          image.dataset.framed = "true";
+          check.disabled = job?.type === "download" || updatingCatalog;
+        }, { once: true });
+        image.addEventListener("error", () => URL.revokeObjectURL(objectUrl), { once: true });
+        image.src = objectUrl;
+      } catch {
+        if (!image.isConnected) return;
+        size.textContent = "Prévia indisponível";
+      }
+    });
+    image.addEventListener("error", () => {
+      size.textContent = "Prévia indisponível";
+    });
+    label.append(image, check, size);
+    tile.append(label, zoom);
+    grid.append(tile);
+    previewObserver.observe(image);
+  }
+  body.append(grid);
+}
+
+get("#clear-queue").addEventListener("click", () => {
+  if (!state.queue.length || !confirm(`Excluir os ${state.queue.length} SKUs da fila?`)) return;
+  for (const job of jobs.values()) job.controller?.abort();
+  jobs.clear();
+  statusBySku.clear();
+  state.queue = [];
+  renderQueue();
+  save().then(() => report("Fila esvaziada.")).catch((error) => report(error.message));
+});
+
+function removeSku(item) {
+  jobs.get(item.sku)?.controller?.abort();
+  jobs.delete(item.sku);
+  statusBySku.delete(item.sku);
+  state.queue = state.queue.filter((entry) => entry !== item);
+  renderQueue();
+  save().then(() => report(`SKU ${item.sku} removido da fila.`)).catch((error) => report(error.message));
+}
+
+function setProduct(item, product, source) {
+  if (assignTitle(item, product, source, source === "catalog")) cancelProductSearch(item);
+  renderCard(item);
+  scheduleSearches();
+  save().catch((error) => report(error.message));
+}
+
+function cancelProductSearch(item) {
+  const job = jobs.get(item.sku);
+  if (job?.type !== "download") {
+    job?.controller?.abort();
+    jobs.delete(item.sku);
+  }
+  statusBySku.delete(item.sku);
+}
+
+function setGallery(item, gallery) {
+  const oldUrl = item.gallery?.url;
+  const photoKey = gallery.source === "KaBuM" ? kabumPhotoKey : (url) => imageIdentity(new URL(url));
+  const selected = new Set((item.selected || []).map((url) => photoKey(gallery.duplicatePhotos?.[url] || url)));
+  item.selected = oldUrl === gallery.url ? gallery.photos.filter((photo) => selected.has(photoKey(photo))) : [];
+  if (oldUrl !== gallery.url) delete item.exported;
+  item.gallery = { ...gallery, validationVersion: galleryValidationVersion };
+  delete item.galleryAssessment;
+}
+
+async function reviewSavedPhotoCopies(items) {
+  for (const item of items) {
+    const gallery = item.gallery;
+    if (!galleryReady(item) || gallery.mixedFormatChecked || jobs.has(item.sku)) continue;
+    const paths = gallery.photos.map((url) => new URL(url).pathname);
+    if (!paths.some((path) => /\.jpe?g$/i.test(path)) || !paths.some((path) => /\.png$/i.test(path))) continue;
+    const updated = await deduplicateGallery(gallery);
+    if (!state.queue.includes(item) || item.gallery !== gallery || jobs.has(item.sku)) continue;
+    setGallery(item, updated);
+    await save();
+    renderCard(item);
+  }
+}
+
+function scheduleSearches(items = state.queue, force = false) {
+  for (const item of items) {
+    if (!state.queue.includes(item) || !item.title || jobs.has(item.sku) || (!force && item.searchVersion === searchVersion)) continue;
+    statusBySku.delete(item.sku);
+    delete item.galleryAssessment;
+    jobs.set(item.sku, { type: "queued" });
+    renderCard(item);
+  }
+  pump();
+}
+
+function pump() {
+  while (workers < 3) {
+    const item = state.queue.find((entry) => jobs.get(entry.sku)?.type === "queued");
+    if (!item) break;
+    const job = { type: "search", controller: new AbortController() };
+    jobs.set(item.sku, job);
+    workers++;
+    renderCard(item);
+    searchItem(item, job).catch(async (error) => {
+      if (jobs.get(item.sku) !== job) return;
+      statusBySku.set(item.sku, error.message);
+      await save().catch((writeError) => report(writeError.message));
+    }).finally(() => {
+      workers--;
+      if (jobs.get(item.sku) === job) {
+        jobs.delete(item.sku);
+        renderCard(item);
+        if (dialogItem === item) renderAlternatives(item);
+      }
+      pump();
+    });
+  }
+}
+
+async function searchItem(item, job) {
+  const signal = job.controller.signal;
+  item.searchVersion = 0;
+  const catalogPhotos = shopifyPhotos(item);
+  if (catalogPhotos.length) {
+    const notes = catalogWarnings(item);
+    const gallery = await chooseGallery([], signal, catalogPhotos, { shopifyFallback: {
+      title: item.title, source: "Shopify", fromShopifyCatalog: true,
+      reason: "Fotos já cadastradas no Shopify", notes
+    } });
+    signal.throwIfAborted();
+    item.candidates = [];
+    if (gallery) setGallery(item, gallery);
+    else {
+      delete item.gallery;
+      item.selected = [];
+      delete item.exported;
+      statusBySku.set(item.sku, ["O cadastro já tem fotos no Shopify, mas nenhuma pôde ser exibida aqui.", ...notes].join(" "));
+    }
+    item.searchVersion = searchVersion;
+    await save();
+    return;
+  }
+  const product = withCatalogBarcodeCheck(item);
+  const found = await findSources(product, signal);
+  const failures = new Set();
+  signal.throwIfAborted();
+  {
+    const catalogConflicts = new Set();
+    const alternatives = new Map((item.candidates || []).map((candidate) => [candidate.url, candidate]));
+    const unavailable = new Set();
+    const blockedSources = new Set();
+    const identityConflicts = new Set();
+    const previous = item.gallery;
+    const candidates = new Map(found.map((candidate) => [candidate.url, candidate]));
+    if (previous && !previous.fromShopifyCatalog && !candidates.has(previous.url)) {
+      candidates.set(previous.url, { url: previous.url, title: previous.title, source: previous.source });
+    }
+    const galleries = await Promise.all([...candidates.values()].map(async (candidate) => {
+      try {
+        return await loadGallery(candidate.url, product, { automatic: true, crossCheck: true, signal });
+      } catch (error) {
+        signal.throwIfAborted();
+        failures.add(error.message);
+        if (error.catalogConflict) catalogConflicts.add(error.message);
+        if (error.identityConflict) identityConflicts.add(error.message);
+        if (error.sourceBlocked) blockedSources.add(candidate.url);
+        alternatives.set(candidate.url, { url: candidate.url, title: error.reviewCandidate?.title || candidate.title,
+          source: error.reviewCandidate?.source || candidate.source, review: true,
+          reason: error.sourceBlocked ? "A loja bloqueou o carregamento. Abra o anúncio para conferir." : error.message });
+        if (error.name !== "ProductMismatchError") {
+          unavailable.add(candidate.url);
+        }
+        return null;
+      }
+    }));
+    const confirmed = await confirmPartNumbers(galleries.filter(Boolean), product, signal);
+    signal.throwIfAborted();
+    const identity = confirmed.find((gallery) => gallery.exactBarcode && !gallery.unreliableBarcode && !gallery.identityConflict);
+    const verified = identity ? confirmed.filter((gallery) => !variantConflict(identity.title, gallery.title)) : confirmed;
+    for (const gallery of galleries.filter(Boolean)) {
+      const confirmation = verified.find(({ url }) => url === gallery.url);
+      const { url, title, source } = gallery;
+      const reason = !confirmation ? (gallery.pendingPartNumber ? "A referência alternativa ainda não foi confirmada." :
+        "A fonte descreve outra variante comparada à fonte com EAN confirmado.") :
+        confirmation.reviewMatch ? (confirmation.notes?.[0] || confirmation.reason) : confirmation.reason;
+      alternatives.set(url, { url, title, source, reason, review: !confirmation || Boolean(confirmation.reviewMatch),
+        plausible: Boolean(confirmation?.reviewMatch) });
+    }
+    const current = (previous?.manual || item.selected?.length) && verified.find((gallery) => gallery.url === previous?.url);
+    const preferred = previous?.manual && current ? { ...current, manual: true, needsCatalogPhoto: false } : current;
+    const preferredGallery = preferred && !preferred.partNumberEvidence && !preferred.pendingPartNumber && !preferred.needsCatalogPhoto
+      ? preferred : null;
+    const options = preferredGallery ? [preferredGallery, ...verified.filter(({ url }) => url !== preferredGallery.url)] : verified;
+    const best = await chooseGallery(options, signal, [], { preferredUrl: preferredGallery?.url,
+      onUnavailable(url, reason) {
+        const candidate = alternatives.get(url);
+        if (candidate) alternatives.set(url, { ...candidate, reason, review: true, plausible: false });
+      }
+    });
+    signal.throwIfAborted();
+    if (!best && previous && galleryReady(item) && unavailable.has(previous.url)) {
+      const fallback = await chooseGallery([previous], signal, item.catalogPhotos);
+      signal.throwIfAborted();
+      if (fallback) {
+        item.candidates = [...alternatives.values()];
+        setGallery(item, { ...fallback, confidenceUnverified: previous.validationVersion !== galleryValidationVersion || previous.confidenceUnverified });
+        if (blockedSources.has(previous.url)) item.galleryAssessment = "blocked";
+        statusBySku.set(item.sku, "A fonte anterior está indisponível. As fotos com fundo branco foram preservadas.");
+        await save();
+        return;
+      }
+    }
+    item.candidates = [...alternatives.values()];
+    if (best) setGallery(item, best);
+    else {
+      delete item.gallery;
+      item.selected = [];
+      delete item.exported;
+      if (catalogConflicts.size || (identityConflicts.size && !unavailable.size && !verified.length)) item.galleryAssessment = "conflict";
+      else if (!verified.length && blockedSources.size) item.galleryAssessment = "blocked";
+      if (verified.length) {
+        statusBySku.set(item.sku, "Não encontrei fotos com fundo branco em uma fonte confirmada.");
+      } else if (missingFaxPhoto(item) && !blockedSources.size) {
+        statusBySku.set(item.sku, missingFaxPhoto(item));
+      } else if (failures.size || galleries.some(Boolean)) {
+        statusBySku.set(item.sku, [...(catalogConflicts.size ? catalogConflicts : failures)].slice(0, 2).join(" ") ||
+          "A divergência de referência não foi confirmada em outra fonte.");
+      }
+      if (unavailable.size) {
+        await save();
+        return;
+      }
+    }
+  }
+  item.searchVersion = searchVersion;
+  await save();
+}
+
+function missingFaxPhoto(item) {
+  const model = productReference(item);
+  return /\bfax\b/i.test(item.title || "") && /^\d{4}-\d{1,3}$/.test(model || "") &&
+    `Nenhuma foto confirmou o filme ${item.vendor || ""} ${model}. O código de compatibilidade do fax pode aparecer em anúncios de outras marcas.`;
+}
+
+function withCatalogBarcodeCheck(item) {
+  const barcode = searchBarcode(item);
+  if (!barcode) return item;
+  const reference = (product) => {
+    if (isVinikHub(product)) return "HC-10";
+    const model = productReference(product);
+    return /\bpower[\s-]?a\b/i.test(searchPhrase(product)) ? poweraPartFamily(poweraPartNumber(model)) : model;
+  };
+  const expected = reference(item);
+  if (!expected) return item;
+  const conflictingSku = Object.entries(catalog?.products || {}).find(([sku, variants]) =>
+    sku !== item.sku && variants.some((variant) => {
+      if (!sameBarcode(barcode, searchBarcode({ ...variant, sku }))) return false;
+      const other = reference(variant);
+      return other && !includesReference(other, expected);
+    }))?.[0];
+  return conflictingSku ? { ...item, catalogBarcodeConflict: conflictingSku } : item;
+}
+
+function renderAlternatives(item) {
+  const alternatives = get("#alternatives");
+  alternatives.replaceChildren();
+  const job = jobs.get(item.sku);
+  const otherSources = (item.candidates || []).filter((option) => option.url !== item.gallery?.url);
+  const candidates = [
+    ...otherSources.filter((option) => !option.review),
+    ...otherSources.filter((option) => option.review).sort((a, b) => Number(Boolean(b.plausible)) - Number(Boolean(a.plausible)))
+  ];
+  for (const option of candidates) {
+    const row = node("div", "", option.review ? "option option-review" : "option");
+    const from = node("div");
+    from.append(external(option.title || option.url, option.url), node("p", [option.source, option.reason].filter(Boolean).join(" · "),
+      option.review ? "subtle warning" : "subtle"));
+    const choose = button(option.review ? "Revisar fotos" : "Usar esta fonte", () => replaceSource(item, option.url));
+    choose.disabled = job?.type === "replace";
+    row.append(from, choose);
+    alternatives.append(row);
+  }
+  if (!candidates.length) alternatives.append(node("p", job?.type === "search" || job?.type === "queued" ? "Procurando alternativas…" : "Nenhum anúncio encontrado para revisar.", "subtle"));
+  get("#retry").disabled = !item.title || Boolean(job);
+  get("#url-form button").disabled = job?.type === "replace";
+}
+
+function openSourceDialog(item) {
+  dialogItem = item;
+  get("#dialog-sku").textContent = `SKU ${item.sku}`;
+  get("#dialog-title").textContent = item.gallery ? "Substituir fonte" : "Escolher fonte";
+  get("#dialog-status").textContent = "";
+  get("#manual-url").value = "";
+  const reference = productReference(item);
+  const barcode = searchBarcode(item);
+  const identifier = barcode || reference;
+  const product = searchPhrase(item);
+  const prompt = ["Identifique o produto exato e cite páginas de lojas brasileiras que publiquem fotos dele.",
+    product, barcode ? "EAN " + barcode : "",
+    reference ? "Referência " + reference : "",
+    "Compare referência, variante, medidas e quantidade. Informe divergências e dê links diretos às fontes."
+  ].filter(Boolean).join(" ");
+  const ai = get("#google-ai");
+  ai.hidden = !product;
+  ai.href = "https://www.google.com/search?" + new URLSearchParams({ udm: "50", q: prompt });
+  get("#google").href = "https://www.google.com/search?" + new URLSearchParams({ q: identifier ? `"${identifier}"` : item.title || item.sku });
+  renderAlternatives(item);
+  dialog.showModal();
+}
+
+async function replaceSource(item, url, html) {
+  try {
+    if (!state.queue.includes(item) || dialogItem !== item || updatingCatalog || jobs.get(item.sku)?.type === "download") return;
+    jobs.get(item.sku)?.controller?.abort();
+    const job = { type: "replace", controller: new AbortController() };
+    jobs.set(item.sku, job);
+    renderAlternatives(item);
+    get("#dialog-status").textContent = "Carregando galeria…";
+    try {
+      const product = withCatalogBarcodeCheck(item);
+      const extracted = html
+        ? validateGallery(extractProductGallery(new DOMParser().parseFromString(html, "text/html"), url), product)
+        : await loadGallery(url, product, { signal: job.controller.signal });
+      const gallery = await chooseGallery([{ ...extracted, needsCatalogPhoto: false }], job.controller.signal, item.catalogPhotos || []);
+      job.controller.signal.throwIfAborted();
+      if (!gallery) throw new Error("Não encontrei fotos com fundo branco nesta fonte.");
+      if (gallery.notes?.length && !confirm([gallery.title, ...gallery.notes, "Usar esta galeria mesmo assim?"].join("\n\n"))) return;
+      gallery.manual = true;
+      const previous = item.gallery;
+      if (previous && !previous.fromShopifyCatalog && previous.url !== gallery.url &&
+          !item.candidates?.some((candidate) => candidate.url === previous.url)) {
+        item.candidates = [...(item.candidates || []), { url: previous.url, source: previous.source, title: previous.title,
+          reason: previous.notes?.[0] || previous.reason, review: Boolean(previous.reviewMatch || previous.identityConflict) }];
+      }
+      setGallery(item, gallery);
+      statusBySku.delete(item.sku);
+      await save();
+      if (dialogItem === item && dialog.open) dialog.close();
+    } finally {
+      if (jobs.get(item.sku) === job) jobs.delete(item.sku);
+      renderCard(item, dialog.open ? undefined : "[data-open-source]");
+      if (dialogItem === item && dialog.open) renderAlternatives(item);
+    }
+  } catch (error) {
+    if (error.name !== "AbortError" && dialogItem === item && dialog.open) get("#dialog-status").textContent = error.message;
+  }
+}
+
+async function beginDownload(item, selection) {
+  const selected = selection || [...(item.selected || [])];
+  if (!selected.length || !state.queue.includes(item) || jobs.has(item.sku) || updatingCatalog ||
+      (bulkDownloading && !selection) || !galleryReady(item)) return;
+  const gallery = item.gallery;
+  const current = () => state.queue.includes(item) && item.gallery === gallery;
+  const job = { type: "download" };
+  jobs.set(item.sku, job);
+  statusBySku.delete(item.sku);
+  renderCard(item);
+  const encoded = encodeURIComponent(item.sku).replaceAll("*", "%2A").replace(/\.+$/, (dots) => "%2E".repeat(dots.length));
+  const folder = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(encoded) ? "_" + encoded : encoded;
+  const errors = [];
+  let success = 0;
+  let large = 0;
+  try {
+    for (const [index, photo] of selected.entries()) {
+      if (!current()) break;
+      const filename = `${folder}_${String(index + 1).padStart(2, "0")}.jpg`;
+      try {
+        const blob = await toJpeg(photo);
+        if (!current()) break;
+        await downloadPhoto(blob, `${folder}/${filename}`);
+        if (blob.size > 100 * 1024) large++;
+        success++;
+      } catch (error) {
+        errors.push(`${filename} · ${error.message}`);
+      }
+    }
+    if (current()) {
+      item.exported = success;
+      if (errors.length) statusBySku.set(item.sku, errors.join(" "));
+    }
+    await save();
+    if (!selection) report(`${success}/${selected.length} foto(s) na pasta ${folder}.${large ? ` ${large} acima de 100 KB.` : ""}`);
+  } catch (error) {
+    report(error.message);
+  } finally {
+    if (jobs.get(item.sku) === job) jobs.delete(item.sku);
+    renderCard(item);
+    scheduleSearches([item]);
+  }
+  return { success, large };
+}
+
+get("#select-all").addEventListener("click", () => {
+  const items = readyItems();
+  const clear = allPhotosSelected(items);
+  for (const item of items) {
+    item.selected = clear ? [] : [...item.gallery.photos];
+    elements.get(item.sku)?.querySelectorAll(".photo input").forEach((input) => { input.checked = !clear; });
+    updateDownload(item);
+  }
+  renderOverview();
+  save().catch((error) => report(error.message));
+});
+
+get("#download-marked").addEventListener("click", async () => {
+  if (bulkDownloading || updatingCatalog) return;
+  const batch = readyItems().filter((item) => item.selected?.length)
+    .map((item) => ({ item, gallery: item.gallery, selected: [...item.selected] }));
+  if (!batch.length) return;
+  bulkDownloading = true;
+  state.queue.forEach(updateDownload);
+  renderOverview();
+  let success = 0;
+  let large = 0;
+  const total = batch.reduce((count, entry) => count + entry.selected.length, 0);
+  try {
+    for (const { item, gallery, selected } of batch) {
+      if (item.gallery !== gallery) continue;
+      const result = await beginDownload(item, selected);
+      success += result?.success || 0;
+      large += result?.large || 0;
+    }
+  } finally {
+    bulkDownloading = false;
+    state.queue.forEach(updateDownload);
+    renderOverview();
+  }
+  report(`${success}/${total} foto(s) baixadas nas pastas dos SKUs.${large ? ` ${large} acima de 100 KB.` : ""}`);
+});
+
+async function updateCatalog(files, partial) {
+  if (!files.length || updatingCatalog) return;
+  updatingCatalog = true;
+  renderCatalog();
+  report("Lendo o catálogo do Shopify…");
+  try {
+    const catalogFiles = [];
+    for (const file of files) {
+      try {
+        catalogFiles.push({ name: file.name, text: await file.text() });
+      } catch (error) {
+        throw new Error(`${file.name} · ${error.message}`);
+      }
+    }
+    const imported = buildCatalog(catalogFiles);
+    const products = mergeCatalogs(partial ? catalog?.products : undefined, [imported]);
+    if (!partial && catalog) {
+      const removed = Object.keys(catalog.products).filter((sku) => !Object.hasOwn(products, sku)).length;
+      if (removed && !confirm(`${removed.toLocaleString("pt-BR")} SKUs do catálogo atual ficaram fora dos arquivos selecionados. Se o Shopify dividiu a exportação, selecione todas as partes juntas. Substituir o catálogo mesmo assim?`)) {
+        report("Importação cancelada. Seu catálogo foi preservado.");
+        return;
+      }
+    }
+    catalog = { products, count: Object.keys(products).length, updatedAt: Date.now() };
+    for (const item of state.queue) {
+      if (applyCatalog(item, products)) cancelProductSearch(item);
+    }
+    await save(true);
+    get(".catalog").open = false;
+    const conflicts = Object.values(imported).filter((variants) => variants.some((variant) => variant.barcodeOptions?.length)).length;
+    report(`Catálogo atualizado com ${catalog.count.toLocaleString("pt-BR")} SKUs.` +
+      (conflicts ? ` ${conflicts.toLocaleString("pt-BR")} SKU(s) com EANs divergentes nos arquivos importados.` : ""));
+  } catch (error) {
+    report(error.message);
+  } finally {
+    updatingCatalog = false;
+    renderCatalog();
+    for (const item of state.queue) renderCard(item);
+    scheduleSearches();
+  }
+}
+
+function bindCatalog(buttonId, inputId, partial = false) {
+  const input = get(inputId);
+  get(buttonId).addEventListener("click", () => input.click());
+  input.addEventListener("change", () => {
+    const files = [...input.files];
+    input.value = "";
+    updateCatalog(files, partial);
+  });
+}
+
+get("#queue-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const input = get("#input");
+  const seen = new Set(state.queue.map((item) => item.sku));
+  const items = [];
+  for (const value of input.value.split(/\r\n?|\n/)) {
+    const sku = value.replace(/[\u200B-\u200D\uFEFF]/g, "").replace(/\\+\s*$/, "").trim();
+    if (seen.has(sku) || (!/^[a-z0-9][a-z0-9._/-]*$/i.test(sku) && !catalogMatches({ sku }).length)) continue;
+    seen.add(sku);
+    const item = { sku };
+    applyCatalog(item, catalog?.products);
+    items.push(item);
+  }
+  if (!items.length) {
+    report("Cole novos SKUs, um por linha.");
+    return;
+  }
+  state.queue.push(...items);
+  input.value = "";
+  renderQueue();
+  scheduleSearches(items);
+  save().catch((error) => report(error.message));
+});
+
+get("#close-dialog").addEventListener("click", () => dialog.close());
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (sender.id !== chrome.runtime.id || message.type !== "product-gallery") return;
+  if (!dialogItem || !dialog.open) {
+    report("Abra Escolher fonte no SKU desejado e importe a página novamente.");
+    return;
+  }
+  if (message.page.error) {
+    get("#dialog-status").textContent = message.page.error;
+    return;
+  }
+  replaceSource(dialogItem, message.page.url, message.page.html);
+});
+dialog.addEventListener("close", () => { dialogItem = null; });
+get("#retry").addEventListener("click", () => {
+  if (!dialogItem) return;
+  const item = dialogItem;
+  scheduleSearches([item], true);
+  renderAlternatives(item);
+});
+get("#url-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (dialogItem) replaceSource(dialogItem, get("#manual-url").value.trim());
+});
+bindCatalog("#update-catalog", "#catalog-file");
+bindCatalog("#add-catalog", "#partial-catalog-files", true);
+try {
+  if (!stored[initialCatalogKey]) {
+    const response = await fetch(chrome.runtime.getURL("catalogo-inicial.csv"));
+    if (!response.ok) throw new Error("Falha ao abrir o catálogo incluído na extensão.");
+    const initial = buildCatalog(await response.text());
+    const products = { ...initial, ...catalog?.products };
+    for (const [sku, current] of Object.entries(catalog?.products || {})) {
+      products[sku] = current.map((entry) => {
+        const match = initial[sku]?.find((candidate) =>
+          candidate.handle === entry.handle && candidate.variant === (entry.variant || ""));
+        return {
+          ...entry,
+          description: entry.description || match?.description || "",
+          vendor: entry.vendor || match?.vendor || "",
+          catalogPhotos: entry.catalogPhotos?.length ? entry.catalogPhotos : match?.catalogPhotos || []
+        };
+      });
+    }
+    catalog = { products, count: Object.keys(products).length, updatedAt: catalog?.updatedAt || Date.now() };
+    for (const item of state.queue) {
+      if (!item.title || item.titleSource === "catalog") applyCatalog(item, products);
+    }
+    await chrome.storage.local.set({ [initialCatalogKey]: true, [catalogKey]: catalog, [stateKey]: state });
+  }
+} catch (error) {
+  report("Falha ao preparar o catálogo: " + error.message);
+}
+renderCatalog();
+let removedUnconfirmedFax = false;
+for (const item of state.queue) {
+  if (item.titleSource === "catalog" && !item.handle) applyCatalog(item, catalog?.products);
+  const reference = productReference(item);
+  const gallery = item.gallery;
+  if (gallery && !gallery.manual && /\bfax\b/i.test(item.title || "") && /^\d{4}-\d{1,3}$/.test(reference || "") &&
+      !gallery.exactBarcode && ![gallery.title, gallery.model, gallery.reason].some((text) => includesReference(text, reference))) {
+    delete item.gallery;
+    delete item.selected;
+    delete item.exported;
+    item.searchVersion = 0;
+    removedUnconfirmedFax = true;
+  }
+}
+if (removedUnconfirmedFax) save().catch((error) => report(error.message));
+renderQueue();
+scheduleSearches();
+reviewSavedPhotoCopies([...state.queue]).catch((error) => report(error.message));
