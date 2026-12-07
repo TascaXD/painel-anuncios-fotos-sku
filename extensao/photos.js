@@ -43,14 +43,14 @@ export function replaceBlackBackdrop({ data, width, height }) {
   const queue = new Uint32Array(width * height);
   const regions = new Uint8Array(queue.length);
   const background = data.slice(0, 3);
-  const exteriorBlack = Math.min(20, Math.max(...background) + 7);
-  const gapBlack = Math.min(20, exteriorBlack + 3);
+  const backdropLimit = Math.min(20, Math.max(...background) + 7);
   let count = 0;
-  function add(pixel, region) {
-    if (regions[pixel]) return;
+  function matchesBackdrop(pixel) {
     const offset = pixel * 4;
-    const limit = region === 1 ? exteriorBlack : gapBlack;
-    if (Math.max(data[offset], data[offset + 1], data[offset + 2]) > limit) return;
+    return Math.max(data[offset], data[offset + 1], data[offset + 2]) <= backdropLimit;
+  }
+  function add(pixel, region) {
+    if (regions[pixel] || !matchesBackdrop(pixel)) return;
     regions[pixel] = region;
     queue[count++] = pixel;
   }
@@ -105,7 +105,7 @@ export function replaceBlackBackdrop({ data, width, height }) {
     if (pixel < queue.length - width) spread(pixel + width, depth);
   }
   for (let seed = 0; seed < queue.length; seed++) {
-    if (regions[seed] || !isBackdropBlack(data, seed * 4)) continue;
+    if (regions[seed] || !matchesBackdrop(seed)) continue;
     count = 0;
     add(seed, 2);
     flood(2);
