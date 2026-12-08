@@ -155,14 +155,19 @@ function softenBackdropEdge(data, regions, width, height, background) {
       const r = source[offset] - background[0];
       const g = source[offset + 1] - background[1];
       const b = source[offset + 2] - background[2];
+      const peak = Math.max(r, g, b);
       let bestError = Infinity;
       let coverage = 1;
+      let edgeColor;
       for (const [dx, dy] of directions) {
         const step = dy * width + dx;
-        if (!cleared(pixel - step) && !(cleared(pixel - 2 * step) && Math.max(r, g, b) <= 45)) continue;
+        const alongAxis = !dx || !dy;
+        const weakMatte = peak <= 22;
+        if (!cleared(pixel - step) && !(cleared(pixel - 2 * step) && peak <= 55)) continue;
         // Fit this pixel as a mix of the original backdrop and a stable
         // nearby foreground color on the product side of the contour.
-        for (let sample = 2; sample <= 4; sample++) {
+        const sampleLimit = (alongAxis && peak <= 30) || weakMatte ? 8 : 4;
+        for (let sample = 2; sample <= sampleLimit; sample++) {
           const sx = x + dx * (sample + 1);
           const sy = y + dy * (sample + 1);
           if (sx < 0 || sx >= width || sy < 0 || sy >= height) break;
@@ -174,19 +179,44 @@ function softenBackdropEdge(data, regions, width, height, background) {
           const fr = source[at] - background[0];
           const fg = source[at + 1] - background[1];
           const fb = source[at + 2] - background[2];
-          if (Math.max(fr, fg, fb) < 30) continue;
-          const alpha = (r * fr + g * fg + b * fb) / (fr * fr + fg * fg + fb * fb);
+          const foregroundPeak = Math.max(fr, fg, fb);
+          if (foregroundPeak < 30) continue;
+          const foregroundChroma = foregroundPeak - Math.min(fr, fg, fb);
+          let alpha = (r * fr + g * fg + b * fb) / (fr * fr + fg * fg + fb * fb);
+          let error = Math.max(Math.abs(r - alpha * fr), Math.abs(g - alpha * fg), Math.abs(b - alpha * fb));
+          let color;
+          // JPEG ringing can leave a neutral dark offset over a colored edge.
+          // Estimate coverage from channel differences, then drop that offset.
+          if ((alongAxis || weakMatte) && foregroundChroma >= 55 && peak <= 75 && !cleared(pixel + step)) {
+            const channels = [r, g, b];
+            const foreground = [fr, fg, fb];
+            const strongest = foreground.indexOf(foregroundPeak);
+            const weakest = foreground.indexOf(foregroundPeak - foregroundChroma);
+            const chromaAlpha = Math.max(0, (channels[strongest] - channels[weakest]) / foregroundChroma);
+            const residual = channels.map((value, i) => value - chromaAlpha * foreground[i]);
+            const spread = Math.max(...residual) - Math.min(...residual);
+            const offsetError = Math.max(...residual);
+            if (chromaAlpha <= .55 && spread <= 17 && offsetError <= 60 && Math.min(...residual) >= -16 &&
+                (sample > 4 || error > 13 || offsetError >= 10)) {
+              alpha = chromaAlpha;
+              error = spread * .5 + 3;
+              color = foreground;
+            }
+          }
+          if (sample > 4 && !color) continue;
           if (alpha < 0 || alpha > 1.05) continue;
-          const error = Math.max(Math.abs(r - alpha * fr), Math.abs(g - alpha * fg), Math.abs(b - alpha * fb));
           if (error <= 13 && error + sample < bestError) {
             bestError = error + sample;
             coverage = Math.min(1, alpha);
+            edgeColor = color;
           }
         }
       }
       if (coverage >= .96) continue;
       for (let channel = 0; channel < 3; channel++) {
-        data[offset + channel] = source[offset + channel] + (1 - coverage) * (255 - background[channel]);
+        data[offset + channel] = edgeColor
+          ? coverage * (edgeColor[channel] + background[channel]) + (1 - coverage) * 255
+          : source[offset + channel] + (1 - coverage) * (255 - background[channel]);
       }
     }
   }
@@ -194,7 +224,7 @@ function softenBackdropEdge(data, regions, width, height, background) {
 
 function removeBackdropSpecks(data, queue, width, height) {
   const visited = new Uint8Array(queue.length);
-  const edgeLimit = Math.max(2, Math.round(Math.min(width, height) * .008));
+  const edgeLimit = Math.max(2, Math.round(Math.min(width, height) * .012));
   const areaLimit = Math.ceil(edgeLimit ** 2 * .6);
   const isVisible = (pixel) => Math.min(data[pixel * 4], data[pixel * 4 + 1], data[pixel * 4 + 2]) < 236;
   let count;

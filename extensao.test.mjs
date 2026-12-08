@@ -7,9 +7,7 @@ import { readLimitedBytes } from "./extensao/response-limits.js";
 import { loadGallery } from "./extensao/sources.js";
 import { replaceBlackBackdrop } from "./extensao/photos.js";
 
-function photoFixture() {
-  const width = 100;
-  const height = 100;
+function photoFixture(width = 100, height = 100) {
   const data = new Uint8ClampedArray(width * height * 4);
   const black = [0, 0, 0];
   const fill = (left, top, right, bottom, [r, g, b]) => {
@@ -79,6 +77,38 @@ test("pontos escuros separados somem sem remover uma ponta ligada na diagonal", 
   assert.equal(replaceBlackBackdrop(photo, { smoothEdges: true }), true);
   assert.deepEqual(photo.pixel(18, 34), [255, 255, 255]);
   assert.deepEqual(photo.pixel(21, 27), [49, 49, 49]);
+});
+
+test("a transição irregular acima da carcaça perde o halo escuro e preserva o cabo e o conector", () => {
+  const photo = photoFixture();
+  const blue = [15, 111, 227];
+  const cable = [29, 29, 31];
+  photo.fill(20, 34, 80, 72, blue);
+  photo.fill(31, 34, 50, 35, [25, 50, 85]);
+  photo.fill(31, 35, 50, 36, [75, 120, 175]);
+  photo.fill(31, 36, 50, 37, [120, 180, 255]);
+  photo.fill(31, 33, 68, 34, [15, 17, 20]);
+  photo.fill(35, 32, 50, 33, [10, 11, 15]);
+  photo.fill(58, 18, 61, 33, cable);
+  photo.fill(56, 29, 63, 39, cable);
+  assert.equal(replaceBlackBackdrop(photo, { smoothEdges: true }), true);
+  assert.ok(photo.pixel(42, 32).every((channel) => channel >= 235));
+  assert.ok(photo.pixel(42, 33).every((channel) => channel >= 235));
+  assert.deepEqual(photo.pixel(42, 37), blue);
+  assert.deepEqual(photo.pixel(59, 24), cable);
+  assert.deepEqual(photo.pixel(59, 37), cable);
+});
+
+test("uma linha curta desconectada some sem alterar um cabo comprido", () => {
+  const photo = photoFixture(1000, 1000);
+  const dark = [25, 25, 25];
+  photo.fill(250, 350, 780, 760, [25, 123, 220]);
+  photo.fill(410, 340, 421, 342, dark);
+  photo.fill(500, 233, 503, 360, dark);
+  assert.equal(replaceBlackBackdrop(photo, { smoothEdges: true }), true);
+  assert.deepEqual(photo.pixel(415, 341), [255, 255, 255]);
+  assert.deepEqual(photo.pixel(501, 260), dark);
+  assert.deepEqual(photo.pixel(501, 359), dark);
 });
 
 const header = "Handle,Title,Variant SKU,Variant Barcode,Option1 Value\n";
