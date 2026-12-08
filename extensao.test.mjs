@@ -59,6 +59,28 @@ test("um contorno quase preto do produto continua visível ao lado de um fundo p
   assert.deepEqual(photo.pixel(22, 47), edge);
 });
 
+test("a mistura do contorno com o fundo preto é recomposta sobre branco sem alterar detalhes internos", () => {
+  const photo = photoFixture();
+  photo.fill(22, 28, 76, 75, [20, 120, 240]);
+  photo.fill(21, 32, 22, 70, [10, 60, 120]);
+  photo.fill(41, 44, 47, 52, [10, 10, 10]);
+  assert.equal(replaceBlackBackdrop(photo, { smoothEdges: true }), true);
+  assert.deepEqual(photo.pixel(20, 49), [255, 255, 255]);
+  assert.deepEqual(photo.pixel(21, 49), [138, 188, 248]);
+  assert.deepEqual(photo.pixel(22, 49), [20, 120, 240]);
+  assert.deepEqual(photo.pixel(43, 47), [10, 10, 10]);
+});
+
+test("pontos escuros separados somem sem remover uma ponta ligada na diagonal", () => {
+  const photo = photoFixture();
+  photo.fill(22, 28, 76, 75, [20, 120, 240]);
+  photo.fill(18, 34, 19, 35, [25, 25, 25]);
+  photo.fill(21, 27, 22, 28, [49, 49, 49]);
+  assert.equal(replaceBlackBackdrop(photo, { smoothEdges: true }), true);
+  assert.deepEqual(photo.pixel(18, 34), [255, 255, 255]);
+  assert.deepEqual(photo.pixel(21, 27), [49, 49, 49]);
+});
+
 const header = "Handle,Title,Variant SKU,Variant Barcode,Option1 Value\n";
 const csv = (...rows) => header + rows.join("\n");
 

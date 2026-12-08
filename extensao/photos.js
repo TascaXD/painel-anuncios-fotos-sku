@@ -39,7 +39,7 @@ export function whitePhotoSample(bitmap) {
   return { context, data, size, whiteBackdrop, blackBackdrop };
 }
 
-export function replaceBlackBackdrop({ data, width, height }) {
+export function replaceBlackBackdrop({ data, width, height }, { smoothEdges = false } = {}) {
   const queue = new Uint32Array(width * height);
   const regions = new Uint8Array(queue.length);
   const background = data.slice(0, 3);
@@ -64,10 +64,12 @@ export function replaceBlackBackdrop({ data, width, height }) {
       if (pixel < queue.length - width) add(pixel + width, region);
     }
   }
-  function whiten() {
+  function whiten(region) {
     for (let i = 0; i < count; i++) {
-      const offset = queue[i] * 4;
+      const pixel = queue[i];
+      const offset = pixel * 4;
       data[offset] = data[offset + 1] = data[offset + 2] = 255;
+      if (region) regions[pixel] = region;
     }
   }
   for (let x = 0; x < width; x++) {
@@ -132,9 +134,107 @@ export function replaceBlackBackdrop({ data, width, height }) {
     }
     const visible = exposed[0] + exposed[1];
     if (matches >= count * .9 && exposed.every((axis) => axis >= frontier * .08) &&
-        visible >= frontier * .35 && near <= frontier * .9) whiten();
+        visible >= frontier * .35 && near <= frontier * .9) whiten(3);
+  }
+  if (smoothEdges) {
+    softenBackdropEdge(data, regions, width, height, background);
+    removeBackdropSpecks(data, queue, width, height);
   }
   return true;
+}
+
+function softenBackdropEdge(data, regions, width, height, background) {
+  const source = data.slice();
+  const directions = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+  const cleared = (pixel) => regions[pixel] === 1 || regions[pixel] === 3;
+  for (let y = 2; y < height - 2; y++) {
+    for (let x = 2; x < width - 2; x++) {
+      const pixel = y * width + x;
+      if (cleared(pixel)) continue;
+      const offset = pixel * 4;
+      const r = source[offset] - background[0];
+      const g = source[offset + 1] - background[1];
+      const b = source[offset + 2] - background[2];
+      let bestError = Infinity;
+      let coverage = 1;
+      for (const [dx, dy] of directions) {
+        const step = dy * width + dx;
+        if (!cleared(pixel - step) && !(cleared(pixel - 2 * step) && Math.max(r, g, b) <= 45)) continue;
+        // Fit this pixel as a mix of the original backdrop and a stable
+        // nearby foreground color on the product side of the contour.
+        for (let sample = 2; sample <= 4; sample++) {
+          const sx = x + dx * (sample + 1);
+          const sy = y + dy * (sample + 1);
+          if (sx < 0 || sx >= width || sy < 0 || sy >= height) break;
+          if (cleared(pixel + sample * step) || cleared(pixel + (sample + 1) * step)) break;
+          const at = (pixel + sample * step) * 4;
+          const next = at + step * 4;
+          if (Math.max(Math.abs(source[at] - source[next]), Math.abs(source[at + 1] - source[next + 1]),
+              Math.abs(source[at + 2] - source[next + 2])) > 24) continue;
+          const fr = source[at] - background[0];
+          const fg = source[at + 1] - background[1];
+          const fb = source[at + 2] - background[2];
+          if (Math.max(fr, fg, fb) < 30) continue;
+          const alpha = (r * fr + g * fg + b * fb) / (fr * fr + fg * fg + fb * fb);
+          if (alpha < 0 || alpha > 1.05) continue;
+          const error = Math.max(Math.abs(r - alpha * fr), Math.abs(g - alpha * fg), Math.abs(b - alpha * fb));
+          if (error <= 13 && error + sample < bestError) {
+            bestError = error + sample;
+            coverage = Math.min(1, alpha);
+          }
+        }
+      }
+      if (coverage >= .96) continue;
+      for (let channel = 0; channel < 3; channel++) {
+        data[offset + channel] = source[offset + channel] + (1 - coverage) * (255 - background[channel]);
+      }
+    }
+  }
+}
+
+function removeBackdropSpecks(data, queue, width, height) {
+  const visited = new Uint8Array(queue.length);
+  const edgeLimit = Math.max(2, Math.round(Math.min(width, height) * .008));
+  const areaLimit = Math.ceil(edgeLimit ** 2 * .6);
+  const isVisible = (pixel) => Math.min(data[pixel * 4], data[pixel * 4 + 1], data[pixel * 4 + 2]) < 236;
+  let count;
+  function add(pixel) {
+    if (visited[pixel] || !isVisible(pixel)) return;
+    visited[pixel] = 1;
+    queue[count++] = pixel;
+  }
+  for (let seed = 0; seed < queue.length; seed++) {
+    if (visited[seed] || !isVisible(seed)) continue;
+    count = 0;
+    add(seed);
+    let left = width, right = 0, top = height, bottom = 0;
+    let dark = 0;
+    for (let i = 0; i < count; i++) {
+      const pixel = queue[i];
+      const x = pixel % width;
+      const y = Math.floor(pixel / width);
+      if (count <= areaLimit) {
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+        const offset = pixel * 4;
+        const high = Math.max(data[offset], data[offset + 1], data[offset + 2]);
+        const low = Math.min(data[offset], data[offset + 1], data[offset + 2]);
+        if (high < 190 && high - low <= 34) dark++;
+      }
+      for (let ny = Math.max(0, y - 1); ny <= Math.min(height - 1, y + 1); ny++) {
+        for (let nx = Math.max(0, x - 1); nx <= Math.min(width - 1, x + 1); nx++) add(ny * width + nx);
+      }
+    }
+    // Remove tiny, detached dark marks. Eight-way connectivity keeps even
+    // diagonal one-pixel features that are still attached to the product.
+    if (count > areaLimit || dark < count * .5 || right - left >= edgeLimit || bottom - top >= edgeLimit) continue;
+    for (let i = 0; i < count; i++) {
+      const offset = queue[i] * 4;
+      data[offset] = data[offset + 1] = data[offset + 2] = 255;
+    }
+  }
 }
 
 function photoOnWhite(bitmap) {
@@ -149,7 +249,7 @@ function photoOnWhite(bitmap) {
     context.imageSmoothingQuality = "high";
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     const image = context.getImageData(0, 0, canvas.width, canvas.height);
-    if (replaceBlackBackdrop(image)) {
+    if (replaceBlackBackdrop(image, { smoothEdges: true })) {
       context.putImageData(image, 0, 0);
       return canvas;
     }
