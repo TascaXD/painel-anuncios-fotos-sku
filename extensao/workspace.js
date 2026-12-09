@@ -26,7 +26,7 @@ let updatingCatalog = false;
 let bulkDownloading = false;
 const elements = new Map();
 const jobs = new Map();
-const searchVersion = 29;
+const searchVersion = 30;
 const galleryValidationVersion = 13;
 const statusBySku = new Map();
 let workers = 0;
@@ -470,7 +470,9 @@ async function reviewSavedPhotoCopies(items) {
 
 function scheduleSearches(items = state.queue, force = false) {
   for (const item of items) {
-    if (!state.queue.includes(item) || !item.title || jobs.has(item.sku) || (!force && item.searchVersion === searchVersion)) continue;
+    if (!state.queue.includes(item) || !item.title || jobs.has(item.sku)) continue;
+    const previousGalleryReady = item.searchVersion === 29 && galleryReady(item) && item.gallery.photos.length;
+    if (!force && (previousGalleryReady || item.searchVersion === searchVersion)) continue;
     statusBySku.delete(item.sku);
     delete item.galleryAssessment;
     jobs.set(item.sku, { type: "queued" });

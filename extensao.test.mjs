@@ -4,7 +4,7 @@ import { applyCatalog, assignTitle, buildCatalog, mergeCatalogs } from "./extens
 import { loadPhotoBitmap } from "./extensao/image-loader.js";
 import { capacityAssessment } from "./extensao/matching.js";
 import { readLimitedBytes } from "./extensao/response-limits.js";
-import { loadGallery } from "./extensao/sources.js";
+import { loadGallery, validateGallery } from "./extensao/sources.js";
 import { replaceBlackBackdrop } from "./extensao/photos.js";
 
 function photoFixture(width = 100, height = 100) {
@@ -254,4 +254,25 @@ test("o carregador rejeita imagens acima do limite antes da decodificação e se
   assert.match(results[1].reason.message, /16 MB/);
   assert.equal(results[2].value.bitmap.width, 1000);
   assert.equal(decoded, 1);
+});
+
+test("a referência comercial Fortrek e o código numérico podem coexistir no mesmo produto", () => {
+  const item = { title: "Mouse Pad Fortrek Speed MPG102 Preto - 77415", vendor: "Fortrek", barcode: "7898554607379" };
+  const gallery = { source: "Fortrek", title: "Mouse Pad Gamer Fortrek Speed MPG102 Preto", model: "",
+    url: "https://loja.fortrek.com.br/mouse-pad-gamer-fortrek-speed-mpg102-350x440mm-preto",
+    barcode: item.barcode, explicitCodes: ["77415"], descriptions: [], photos: ["https://example.com/photo.jpg"] };
+  assert.equal(validateGallery(gallery, item, true, true).exactBarcode, true);
+  assert.throws(() => validateGallery({ ...gallery, barcode: "7898554607362" }, item, true), /EAN/);
+});
+
+test("as fotos documentadas da memória branca exigem o modelo correspondente no cadastro", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => { throw new TypeError("offline"); });
+  const url = "https://www.pichau.com.br/memoria-hiksemi-future-rgb-8gb-1x8gb-ddr4-3200mhz-c18-branca-hsc408u32f4-8g";
+  const item = { title: "Memória Hiksemi Future RGB branca 8GB DDR4 3200 HSC408U32F48G",
+    description: "", barcode: "6976695098056", vendor: "Hiksemi" };
+  const gallery = await loadGallery(url, item, { automatic: true });
+  assert.equal(gallery.photos.length, 2);
+  assert.ok(gallery.photos.every(photo => photo.includes("hsc408u32f4-8g")));
+  await assert.rejects(loadGallery(url, { ...item, title: "Hiksemi HSC408U32C48G" }, { automatic: true }));
+  await assert.rejects(loadGallery(url, { ...item, catalogBarcodeConflict: "outro" }, { automatic: true }));
 });
