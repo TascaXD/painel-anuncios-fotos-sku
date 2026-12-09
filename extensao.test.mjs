@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { applyCatalog, assignTitle, buildCatalog, mergeCatalogs } from "./extensao/catalogo.js";
 import { loadPhotoBitmap } from "./extensao/image-loader.js";
-import { capacityAssessment } from "./extensao/matching.js";
+import { capacityAssessment, productReference } from "./extensao/matching.js";
 import { readLimitedBytes } from "./extensao/response-limits.js";
-import { loadGallery, validateGallery } from "./extensao/sources.js";
+import { identify, loadGallery, validateGallery } from "./extensao/sources.js";
 import { replaceBlackBackdrop } from "./extensao/photos.js";
 
 function photoFixture(width = 100, height = 100) {
@@ -275,4 +275,40 @@ test("as fotos documentadas da memória branca exigem o modelo correspondente no
   assert.ok(gallery.photos.every(photo => photo.includes("hsc408u32f4-8g")));
   await assert.rejects(loadGallery(url, { ...item, title: "Hiksemi HSC408U32C48G" }, { automatic: true }));
   await assert.rejects(loadGallery(url, { ...item, catalogBarcodeConflict: "outro" }, { automatic: true }));
+});
+
+
+test("58520 usa a referência do notebook no início da descrição, mesmo sem EAN", () => {
+  const item = { title: "Notebook Acer Aspire Go Core 5 120U 15.3 8GB 256GB SSD",
+    description: "NOTEBOOK ACER ASPIRE GO 15 AG15-51P-53VZ, INTEL CORE 5. Acessórios: carregador ADP-65JH." };
+  assert.equal(productReference(item), "AG15-51P-53VZ");
+  assert.equal(productReference({ ...item, description: "Acessórios inclusos: carregador ADP-65JH." }), undefined);
+});
+
+test("58439 fica pendente com 16 GB no título e 8 GB nas especificações da loja", () => {
+  const item = { title: "Memória 16GB DDR4 3200 Alltek Notebook", vendor: "Alltek", barcode: "7908598501288" };
+  const gallery = { url: "https://www.kabum.com.br/produto/728212", source: "KaBuM",
+    title: "Memória Alltek 16GB DDR4 3200 ATK3200DDR4S/16 Notebook", descriptions: ["Conteúdo: memória 8 GB DDR4"],
+    explicitCodes: [], photos: ["https://example.com/ram.jpg"] };
+  assert.equal(validateGallery(gallery, item, true).variantPending, true);
+  assert.equal(validateGallery({ ...gallery, descriptions: ["Capacidade: 16 GB DDR4"] }, item, true).variantPending, false);
+});
+
+test("58437 exige vínculo das fotos para página 127/220 V, com controles dedicado e bivolt", () => {
+  const item = { title: "Secador Cadence Eleva SEC565 127V", vendor: "Cadence" };
+  const gallery = { url: "https://www.cadence.com.br/secador-eleva/p", source: "Cadence",
+    title: item.title, model: "SEC565", descriptions: ["Versões: 127 V e 220 V"],
+    explicitCodes: ["SEC565-127", "SEC565-220"], photos: ["https://example.com/secador.jpg"] };
+  assert.equal(validateGallery(gallery, item, true).variantPending, true);
+  assert.equal(validateGallery({ ...gallery, explicitCodes: [], descriptions: ["Voltagem 127 V"] }, item, true).variantPending, false);
+  const bivolt = "Secador Cadence Eleva SEC565 Bivolt 127V/220V";
+  assert.equal(validateGallery({ ...gallery, title: bivolt, explicitCodes: [] }, { ...item, title: bivolt }, true).variantPending, false);
+  assert.throws(() => validateGallery({ ...gallery, title: "Secador Cadence Eleva SEC565 220V" }, item, true), /voltagem/i);
+});
+
+test("a identidade de descoberta mantém duas variantes e remove apenas parâmetros de campanha", () => {
+  const first = identify("https://loja.fortrek.com.br/mouse-fortrek-exemplo?utm_source=campanha&variant=123");
+  const second = identify("https://loja.fortrek.com.br/mouse-fortrek-exemplo?variant=456");
+  assert.equal(first.url, "https://loja.fortrek.com.br/mouse-fortrek-exemplo?variant=123");
+  assert.notEqual(first.key, second.key);
 });

@@ -1,6 +1,6 @@
 import { applyCatalog, assignTitle, buildCatalog, mergeCatalogs } from "./catalogo.js";
 import { includesReference, isVinikHub, poweraPartFamily, poweraPartNumber, productReference, sameBarcode, searchBarcode, searchPhrase, variantConflict } from "./matching.js";
-import { catalogWarnings, confirmPartNumbers, extractProductGallery, findSources, imageIdentity, loadGallery, validateGallery } from "./sources.js";
+import { catalogWarnings, confirmPartNumbers, extractProductGallery, findSources, discoverMoreSources, identify, imageIdentity, loadGallery, validateGallery } from "./sources.js";
 import { chooseGallery, deduplicateGallery, galleryConfidence, minimumPhotoSize } from "./gallery-quality.js";
 import { downloadPhoto, photoPreview, toJpeg } from "./photos.js";
 import { kabumPhotoKey } from "./kabum.js";
@@ -26,7 +26,7 @@ let updatingCatalog = false;
 let bulkDownloading = false;
 const elements = new Map();
 const jobs = new Map();
-const searchVersion = 30;
+const searchVersion = 31;
 const galleryValidationVersion = 13;
 const statusBySku = new Map();
 let workers = 0;
@@ -109,7 +109,7 @@ function renderCatalog() {
 }
 
 function readyItems() {
-  return state.queue.filter((item) => galleryReady(item) && item.gallery?.photos.length && !jobs.has(item.sku));
+  return state.queue.filter((item) => gallerySelectable(item) && item.gallery?.photos.length && !jobs.has(item.sku));
 }
 
 function allPhotosSelected(items) {
@@ -278,11 +278,22 @@ function updateDownload(item) {
   const job = jobs.get(item.sku);
   const count = item.selected?.length || 0;
   download.textContent = job?.type === "download" ? "Baixando…" : count ? `Baixar fotos (${count})` : "Baixar fotos";
-  download.disabled = !count || Boolean(job) || bulkDownloading || updatingCatalog || !galleryReady(item);
+  download.disabled = !count || Boolean(job) || bulkDownloading || updatingCatalog || !gallerySelectable(item);
 }
 
 function galleryReady(item) {
   return item.gallery?.validationVersion >= 12;
+}
+
+function galleryPending(gallery) {
+  if (!gallery || gallery.fromShopifyCatalog || gallery.variantApproved) return false;
+  return Boolean(gallery.variantPending || gallery.variantUnconfirmed || gallery.identityConflict || gallery.reviewMatch ||
+    gallery.pendingPartNumber && !gallery.partNumberEvidence ||
+    gallery.notes?.some(note => /modelo e o t[íi]tulo indicam 16 GB|n[aã]o vincula as fotos/i.test(note)));
+}
+
+function gallerySelectable(item) {
+  return galleryReady(item) && !galleryPending(item.gallery);
 }
 
 function shopifyPhotos(item) {
@@ -339,6 +350,19 @@ function renderGallery(body, item, job, evidence) {
   if (gallery.title && gallery.title !== item.title) marker.append(node("span", gallery.title, "source-title"));
   if (item.exported) marker.append(node("span", `${item.exported} baixada(s)`, "subtle"));
   body.append(marker);
+  if (galleryPending(gallery)) {
+    body.append(node("p", "Galeria pendente. Confirme a variante para selecionar e baixar as fotos.", "subtle warning"));
+    const approve = button("Confirmar variante", async () => {
+      if (item.gallery !== gallery || jobs.has(item.sku) || !confirm("Você conferiu que estas fotos são da variante correta?")) return;
+      item.gallery = { ...gallery, variantApproved: true };
+      item.selected = [];
+      renderCard(item);
+      renderOverview();
+      await save().catch(error => report(error.message));
+    });
+    approve.disabled = Boolean(job) || updatingCatalog || bulkDownloading;
+    body.append(approve);
+  }
   if (gallery.convertedBackdrop) body.append(node("p", "Fundo convertido para branco", "subtle"));
   for (const note of gallery.notes || []) body.append(node("p", note, "subtle warning"));
   if (statusBySku.get(item.sku)) body.append(node("p", statusBySku.get(item.sku), "subtle warning"));
@@ -357,10 +381,11 @@ function renderGallery(body, item, job, evidence) {
     const size = node("span", "Preparando prévia…");
     const check = node("input");
     check.type = "checkbox";
-    check.checked = Boolean(item.selected?.includes(url));
+    check.checked = gallerySelectable(item) && Boolean(item.selected?.includes(url));
     check.disabled = true;
     check.setAttribute("aria-label", `Selecionar foto ${index + 1}`);
     check.addEventListener("change", () => {
+      if (item.gallery !== gallery || !gallerySelectable(item)) return;
       item.selected = photos.filter((photo) => photo === url ? check.checked : item.selected?.includes(photo));
       updateDownload(item);
       renderOverview();
@@ -389,7 +414,7 @@ function renderGallery(body, item, job, evidence) {
         image.addEventListener("load", () => {
           URL.revokeObjectURL(objectUrl);
           image.dataset.framed = "true";
-          check.disabled = job?.type === "download" || updatingCatalog;
+          check.disabled = !gallerySelectable(item) || job?.type === "download" || updatingCatalog;
         }, { once: true });
         image.addEventListener("error", () => URL.revokeObjectURL(objectUrl), { once: true });
         image.src = objectUrl;
@@ -448,7 +473,7 @@ function setGallery(item, gallery) {
   const oldUrl = item.gallery?.url;
   const photoKey = gallery.source === "KaBuM" ? kabumPhotoKey : (url) => imageIdentity(new URL(url));
   const selected = new Set((item.selected || []).map((url) => photoKey(gallery.duplicatePhotos?.[url] || url)));
-  item.selected = oldUrl === gallery.url ? gallery.photos.filter((photo) => selected.has(photoKey(photo))) : [];
+  item.selected = oldUrl === gallery.url && !galleryPending(gallery) ? gallery.photos.filter((photo) => selected.has(photoKey(photo))) : [];
   if (oldUrl !== gallery.url) delete item.exported;
   item.gallery = { ...gallery, validationVersion: galleryValidationVersion };
   delete item.galleryAssessment;
@@ -471,7 +496,7 @@ async function reviewSavedPhotoCopies(items) {
 function scheduleSearches(items = state.queue, force = false) {
   for (const item of items) {
     if (!state.queue.includes(item) || !item.title || jobs.has(item.sku)) continue;
-    const previousGalleryReady = item.searchVersion === 29 && galleryReady(item) && item.gallery.photos.length;
+    const previousGalleryReady = [29, 30].includes(item.searchVersion) && galleryReady(item) && item.gallery.photos.length;
     if (!force && (previousGalleryReady || item.searchVersion === searchVersion)) continue;
     statusBySku.delete(item.sku);
     delete item.galleryAssessment;
@@ -529,21 +554,25 @@ async function searchItem(item, job) {
     return;
   }
   const product = withCatalogBarcodeCheck(item);
-  const found = await findSources(product, signal);
+  const found = await findSources(product, signal).catch(error => {
+    signal.throwIfAborted();
+    statusBySku.set(item.sku, error.message);
+    return [];
+  });
   const failures = new Set();
   signal.throwIfAborted();
-  {
-    const catalogConflicts = new Set();
-    const alternatives = new Map((item.candidates || []).map((candidate) => [candidate.url, candidate]));
-    const unavailable = new Set();
-    const blockedSources = new Set();
-    const identityConflicts = new Set();
-    const previous = item.gallery;
-    const candidates = new Map(found.map((candidate) => [candidate.url, candidate]));
-    if (previous && !previous.fromShopifyCatalog && !candidates.has(previous.url)) {
-      candidates.set(previous.url, { url: previous.url, title: previous.title, source: previous.source });
-    }
-    const galleries = await Promise.all([...candidates.values()].map(async (candidate) => {
+  const catalogConflicts = new Set();
+  const alternatives = new Map((item.candidates || []).map((candidate) => [candidate.url, candidate]));
+  const unavailable = new Set();
+  const blockedSources = new Set();
+  const identityConflicts = new Set();
+  const previous = item.gallery;
+  const candidates = new Map(found.map((candidate) => [candidate.url, candidate]));
+  if (previous && !previous.fromShopifyCatalog && !candidates.has(previous.url)) {
+    candidates.set(previous.url, { url: previous.url, title: previous.title, source: previous.source });
+  }
+  const inspect = async (batch) => {
+    const galleries = await Promise.all(batch.map(async (candidate) => {
       try {
         return await loadGallery(candidate.url, product, { automatic: true, crossCheck: true, signal });
       } catch (error) {
@@ -553,7 +582,7 @@ async function searchItem(item, job) {
         if (error.identityConflict) identityConflicts.add(error.message);
         if (error.sourceBlocked) blockedSources.add(candidate.url);
         alternatives.set(candidate.url, { url: candidate.url, title: error.reviewCandidate?.title || candidate.title,
-          source: error.reviewCandidate?.source || candidate.source, review: true,
+          source: error.reviewCandidate?.source || candidate.source, entryReason: candidate.discovery || candidate.reason, stage: "Rejeitada", review: true,
           reason: error.sourceBlocked ? "A loja bloqueou o carregamento. Abra o anúncio para conferir." : error.message });
         if (error.name !== "ProductMismatchError") {
           unavailable.add(candidate.url);
@@ -570,9 +599,13 @@ async function searchItem(item, job) {
       const { url, title, source } = gallery;
       const reason = !confirmation ? (gallery.pendingPartNumber ? "A referência alternativa ainda não foi confirmada." :
         "A fonte descreve outra variante comparada à fonte com EAN confirmado.") :
-        confirmation.reviewMatch ? (confirmation.notes?.[0] || confirmation.reason) : confirmation.reason;
-      alternatives.set(url, { url, title, source, reason, review: !confirmation || Boolean(confirmation.reviewMatch),
-        plausible: Boolean(confirmation?.reviewMatch) });
+        galleryPending(confirmation) ? (confirmation.notes?.at(-1) || confirmation.reason) : confirmation.reason;
+      const key = identify(url)?.key;
+      const candidate = batch.find(entry => entry.url === url || (key && identify(entry.url)?.key === key));
+      if (candidate && candidate.url !== url) alternatives.delete(candidate.url);
+      const pending = !confirmation || galleryPending(confirmation) || confirmation.needsCatalogPhoto;
+      alternatives.set(url, { url, title, source, reason, entryReason: candidate?.discovery || candidate?.reason,
+        stage: pending ? "Pendente" : "Confirmada", review: pending, plausible: Boolean(confirmation) });
     }
     const current = (previous?.manual || item.selected?.length) && verified.find((gallery) => gallery.url === previous?.url);
     const preferred = previous?.manual && current ? { ...current, manual: true, needsCatalogPhoto: false } : current;
@@ -582,42 +615,57 @@ async function searchItem(item, job) {
     const best = await chooseGallery(options, signal, [], { preferredUrl: preferredGallery?.url,
       onUnavailable(url, reason) {
         const candidate = alternatives.get(url);
-        if (candidate) alternatives.set(url, { ...candidate, reason, review: true, plausible: false });
+        if (candidate) alternatives.set(url, { ...candidate, reason, stage: "Rejeitada", review: true, plausible: false });
       }
     });
-    signal.throwIfAborted();
-    if (!best && previous && galleryReady(item) && unavailable.has(previous.url)) {
-      const fallback = await chooseGallery([previous], signal, item.catalogPhotos);
-      signal.throwIfAborted();
-      if (fallback) {
-        item.candidates = [...alternatives.values()];
-        setGallery(item, { ...fallback, confidenceUnverified: previous.validationVersion !== galleryValidationVersion || previous.confidenceUnverified });
-        if (blockedSources.has(previous.url)) item.galleryAssessment = "blocked";
-        statusBySku.set(item.sku, "A fonte anterior está indisponível. As fotos com fundo branco foram preservadas.");
-        await save();
-        return;
-      }
+    return { galleries, verified, best };
+  };
+  const initial = await inspect([...candidates.values()]);
+  let { galleries, verified, best } = initial;
+  if (!best || galleryPending(best)) {
+    const extra = await discoverMoreSources(product, [...candidates.keys()], signal);
+    if (extra.length) {
+      const retry = await inspect(extra);
+      galleries = [...galleries, ...retry.galleries];
+      verified = [...verified, ...retry.verified];
+      if (!best || retry.best && !galleryPending(retry.best)) best = retry.best;
     }
-    item.candidates = [...alternatives.values()];
-    if (best) setGallery(item, best);
-    else {
-      delete item.gallery;
-      item.selected = [];
-      delete item.exported;
-      if (catalogConflicts.size || (identityConflicts.size && !unavailable.size && !verified.length)) item.galleryAssessment = "conflict";
-      else if (!verified.length && blockedSources.size) item.galleryAssessment = "blocked";
-      if (verified.length) {
-        statusBySku.set(item.sku, "Não encontrei fotos com fundo branco em uma fonte confirmada.");
-      } else if (missingFaxPhoto(item) && !blockedSources.size) {
-        statusBySku.set(item.sku, missingFaxPhoto(item));
-      } else if (failures.size || galleries.some(Boolean)) {
-        statusBySku.set(item.sku, [...(catalogConflicts.size ? catalogConflicts : failures)].slice(0, 2).join(" ") ||
-          "A divergência de referência não foi confirmada em outra fonte.");
-      }
-      if (unavailable.size) {
-        await save();
-        return;
-      }
+  }
+  signal.throwIfAborted();
+  if (!best && previous && galleryReady(item) && unavailable.has(previous.url)) {
+    const fallback = await chooseGallery([previous], signal, item.catalogPhotos);
+    signal.throwIfAborted();
+    if (fallback) {
+      item.candidates = [...alternatives.values()];
+      setGallery(item, { ...fallback, variantApproved: false, variantPending: true, confidenceUnverified: previous.validationVersion !== galleryValidationVersion || previous.confidenceUnverified });
+      if (blockedSources.has(previous.url)) item.galleryAssessment = "blocked";
+      statusBySku.set(item.sku, "A fonte anterior está indisponível. As fotos com fundo branco foram preservadas.");
+      await save();
+      return;
+    }
+  }
+  item.candidates = [...alternatives.values()];
+  if (best) {
+    statusBySku.delete(item.sku);
+    setGallery(item, best);
+  }
+  else {
+    delete item.gallery;
+    item.selected = [];
+    delete item.exported;
+    if (catalogConflicts.size || (identityConflicts.size && !unavailable.size && !verified.length)) item.galleryAssessment = "conflict";
+    else if (!verified.length && blockedSources.size) item.galleryAssessment = "blocked";
+    if (verified.length) {
+      statusBySku.set(item.sku, "Não encontrei fotos com fundo branco em uma fonte confirmada.");
+    } else if (missingFaxPhoto(item) && !blockedSources.size) {
+      statusBySku.set(item.sku, missingFaxPhoto(item));
+    } else if (failures.size || galleries.some(Boolean)) {
+      statusBySku.set(item.sku, [...(catalogConflicts.size ? catalogConflicts : failures)].slice(0, 2).join(" ") ||
+        "A divergência de referência não foi confirmada em outra fonte.");
+    }
+    if (unavailable.size) {
+      await save();
+      return;
     }
   }
   item.searchVersion = searchVersion;
@@ -653,6 +701,12 @@ function renderAlternatives(item) {
   const alternatives = get("#alternatives");
   alternatives.replaceChildren();
   const job = jobs.get(item.sku);
+  const current = (item.candidates || []).find(option => option.url === item.gallery?.url);
+  if (current) {
+    const stage = item.gallery.variantApproved ? "Confirmada pelo operador" : current.stage;
+    alternatives.append(node("p", ["Fonte atual", current.source, current.entryReason || "Busca inicial",
+      stage, current.reason].filter(Boolean).join(" · "), "subtle"));
+  }
   const otherSources = (item.candidates || []).filter((option) => option.url !== item.gallery?.url);
   const candidates = [
     ...otherSources.filter((option) => !option.review),
@@ -661,7 +715,7 @@ function renderAlternatives(item) {
   for (const option of candidates) {
     const row = node("div", "", option.review ? "option option-review" : "option");
     const from = node("div");
-    from.append(external(option.title || option.url, option.url), node("p", [option.source, option.reason].filter(Boolean).join(" · "),
+    from.append(external(option.title || option.url, option.url), node("p", [option.source, option.entryReason || "Busca inicial", option.stage, option.reason].filter(Boolean).join(" · "),
       option.review ? "subtle warning" : "subtle"));
     const choose = button(option.review ? "Revisar fotos" : "Usar esta fonte", () => replaceSource(item, option.url));
     choose.disabled = job?.type === "replace";
@@ -712,7 +766,7 @@ async function replaceSource(item, url, html) {
       const gallery = await chooseGallery([{ ...extracted, needsCatalogPhoto: false }], job.controller.signal, item.catalogPhotos || []);
       job.controller.signal.throwIfAborted();
       if (!gallery) throw new Error("Não encontrei fotos com fundo branco nesta fonte.");
-      if (gallery.notes?.length && !confirm([gallery.title, ...gallery.notes, "Usar esta galeria mesmo assim?"].join("\n\n"))) return;
+      if (!galleryPending(gallery) && gallery.notes?.length && !confirm([gallery.title, ...gallery.notes, "Usar esta galeria mesmo assim?"].join("\n\n"))) return;
       gallery.manual = true;
       const previous = item.gallery;
       if (previous && !previous.fromShopifyCatalog && previous.url !== gallery.url &&
@@ -737,7 +791,7 @@ async function replaceSource(item, url, html) {
 async function beginDownload(item, selection) {
   const selected = selection || [...(item.selected || [])];
   if (!selected.length || !state.queue.includes(item) || jobs.has(item.sku) || updatingCatalog ||
-      (bulkDownloading && !selection) || !galleryReady(item)) return;
+      (bulkDownloading && !selection) || !gallerySelectable(item)) return;
   const gallery = item.gallery;
   const current = () => state.queue.includes(item) && item.gallery === gallery;
   const job = { type: "download" };
@@ -947,21 +1001,25 @@ try {
   report("Falha ao preparar o catálogo: " + error.message);
 }
 renderCatalog();
-let removedUnconfirmedFax = false;
+let queueChanged = false;
 for (const item of state.queue) {
   if (item.titleSource === "catalog" && !item.handle) applyCatalog(item, catalog?.products);
   const reference = productReference(item);
   const gallery = item.gallery;
+  if (galleryPending(gallery) && item.selected?.length) {
+    item.selected = [];
+    queueChanged = true;
+  }
   if (gallery && !gallery.manual && /\bfax\b/i.test(item.title || "") && /^\d{4}-\d{1,3}$/.test(reference || "") &&
       !gallery.exactBarcode && ![gallery.title, gallery.model, gallery.reason].some((text) => includesReference(text, reference))) {
     delete item.gallery;
     delete item.selected;
     delete item.exported;
     item.searchVersion = 0;
-    removedUnconfirmedFax = true;
+    queueChanged = true;
   }
 }
-if (removedUnconfirmedFax) save().catch((error) => report(error.message));
+if (queueChanged) save().catch((error) => report(error.message));
 renderQueue();
 scheduleSearches();
 reviewSavedPhotoCopies([...state.queue]).catch((error) => report(error.message));

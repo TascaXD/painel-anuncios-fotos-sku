@@ -1,0 +1,154 @@
+"""Run with Python Playwright and Chromium installed: python extensao.browser.test.py."""
+import asyncio
+import io
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import parse_qs, urlparse
+
+from PIL import Image, ImageDraw
+from playwright.async_api import async_playwright, expect
+
+
+def product(url, title, photo, **fields):
+    data = {"@type": "Product", "url": url, "name": title, "image": photo, **fields}
+    return f'<script type="application/ld+json">{json.dumps(data)}</script><main><h1>{title}</h1></main>'
+
+
+async def main():
+    root = Path(__file__).resolve().parent / "extensao"
+    photo = "https://loja.fortrek.com.br/qa-photo.png"
+    generic = "https://loja.fortrek.com.br/og-image.png"
+    blocked = "https://www.divacosmeticos.com.br/secador-qa-bloqueado"
+    new = "https://www.divacosmeticos.com.br/secador-qa-novo"
+    wrong = "https://www.divacosmeticos.com.br/secador-qa-outra-tensao"
+    cover = "https://www.divacosmeticos.com.br/secador-qa-imagem-generica"
+    variant_base = "https://loja.fortrek.com.br/mouse-qa-variantes"
+    dryer = "Secador Cadence Eleva SEC565 127V"
+    ram = "Memória Alltek 16GB DDR4 3200 ATK3200DDR4S/16 Notebook"
+    bitmap = Image.new("RGB", (500, 500), "white")
+    ImageDraw.Draw(bitmap).rounded_rectangle((100, 140, 400, 360), 20, fill="#123456")
+    image_file = io.BytesIO()
+    bitmap.save(image_file, "PNG")
+
+    hits = []
+
+    async def respond(route):
+        url = route.request.url
+        parsed = urlparse(url)
+        headers = {"access-control-allow-origin": "*"}
+        if url == photo or url == generic:
+            await route.fulfill(body=image_file.getvalue(), headers=headers, content_type="image/png")
+            return
+        if url == blocked:
+            hits.append("403")
+            await route.fulfill(status=403, headers=headers)
+            return
+        if url in (new, wrong, cover):
+            hits.append(url)
+            title = dryer if url != wrong else dryer.replace("127V", "220V")
+            body = product(url, title, generic if url == cover else photo, mpn="SEC565")
+        elif url.startswith(variant_base):
+            variant = parse_qs(parsed.query)["variant"][0]
+            hits.append(variant)
+            body = product(url, f"Mouse Fortrek M123 {'Preto' if variant == '101' else 'Branco'}",
+                           photo + "?angle=" + variant, mpn="M123")
+        elif parsed.hostname in ("www.bing.com", "www.google.com"):
+            query = parse_qs(parsed.query).get("q", [""])[0]
+            urls = []
+            if '"Cadence" "SEC565"' in query:
+                hits.append("second pass")
+                urls = [new, wrong, cover]
+            elif "SEC565" in query:
+                urls = [blocked]
+            body = "".join(f'<h2><a href="{link}">{dryer}</a></h2>' for link in urls)
+        else:
+            body = "<html><title>Sem resultados</title></html>"
+        await route.fulfill(body=body, headers=headers, content_type="text/html; charset=utf-8")
+
+    async with async_playwright() as playwright:
+        with TemporaryDirectory(prefix="fotos-sku-qa-") as profile:
+            browser = await playwright.chromium.launch_persistent_context(
+                profile, executable_path=os.environ.get("SKU_TEST_CHROMIUM") or None,
+                channel=None if os.environ.get("SKU_TEST_CHROMIUM") else "chromium",
+                ignore_default_args=["--disable-extensions", "--disable-component-extensions-with-background-pages"],
+                args=["--headless=new", f"--disable-extensions-except={root}", f"--load-extension={root}"],
+            )
+            try:
+                await browser.route("https://**/*", respond)
+                page = await browser.new_page()
+                await page.goto("chrome://extensions")
+                extension = await page.evaluate(
+                    'chrome.developerPrivate.getExtensionsInfo().then(xs => xs.find(x => x.name === "Fotos por SKU").id)'
+                )
+                base = f"chrome-extension://{extension}/"
+                await page.goto(base + "manifest.json")
+                await page.evaluate('''async ({ ram, photo, dryer }) => {
+                  const { validateGallery } = await import("./sources.js");
+                  const pending = { sku: "58439", title: "Memória 16GB DDR4 3200 Alltek Notebook",
+                    vendor: "Alltek", barcode: "7908598501288", searchVersion: 31, selected: [photo] };
+                  pending.gallery = { ...validateGallery({ url: "https://www.kabum.com.br/produto/728212", source: "KaBuM",
+                    title: ram, descriptions: ["Conteúdo: memória 8 GB DDR4"], explicitCodes: [], photos: [photo] }, pending, true),
+                    validationVersion: 13 };
+                  await chrome.storage.local.set({ fotosPorSku: { queue: [
+                    pending, { sku: "58437", title: dryer, vendor: "Cadence", searchVersion: 0 }
+                  ] }, catalogoInicialComDescricoes: true });
+                }''', {"ram": ram, "photo": photo, "dryer": dryer})
+                variants = await page.evaluate('''async base => {
+                  const { identify, loadGallery } = await import("./sources.js");
+                  const item = { title: "Mouse Fortrek M123", vendor: "Fortrek" };
+                  return Promise.all(["101", "202"].map(async id => {
+                    const entry = identify(base + "?variant=" + id + "&utm_source=test");
+                    const gallery = await loadGallery(entry.url, item, { automatic: true });
+                    return [entry.key, gallery.title, gallery.photos[0], gallery.variantPhotosBound];
+                  }));
+                }''', variant_base)
+                assert variants[0][0] != variants[1][0]
+                assert "Preto" in variants[0][1] and "Branco" in variants[1][1]
+                assert variants[0][2].endswith("101") and variants[1][2].endswith("202")
+                assert all(variant[3] for variant in variants)
+
+                await page.goto(base + "painel.html")
+                pending = page.locator('[data-sku="58439"]')
+                ready = page.locator('[data-sku="58437"]')
+                await expect(pending.get_by_text("Galeria pendente", exact=False)).to_be_visible()
+                await expect(pending.get_by_role("checkbox")).to_be_disabled()
+                await expect(pending.locator("[data-download]")).to_be_disabled()
+                await expect(page.locator("#download-marked")).to_be_disabled()
+
+                await ready.get_by_role("checkbox").scroll_into_view_if_needed(timeout=25000)
+                try:
+                    await expect(ready.get_by_role("checkbox")).to_be_enabled(timeout=8000)
+                except AssertionError:
+                    print(await ready.inner_text())
+                    raise
+                await page.locator("#select-all").click()
+                await expect(ready.get_by_role("checkbox")).to_be_checked()
+                await expect(pending.get_by_role("checkbox")).not_to_be_checked()
+                await expect(page.locator("#download-marked")).to_have_text("Baixar fotos selecionadas (1)")
+                await expect(pending.locator("[data-download]")).to_be_disabled()
+
+                queue = await page.evaluate('''async () => (await chrome.storage.local.get("fotosPorSku")).fotosPorSku.queue''')
+                assert queue[1]["gallery"]["url"] == new
+                by_url = {row["url"]: row for row in queue[1]["candidates"]}
+                assert by_url[wrong]["stage"] == "Rejeitada" and "voltagem" in by_url[wrong]["reason"]
+                assert by_url[cover]["stage"] == "Rejeitada" and "fotos" in by_url[cover]["reason"]
+                assert by_url[blocked]["stage"] == "Rejeitada"
+                assert "Segunda busca" in by_url[new]["entryReason"]
+                assert hits.index("403") < hits.index("second pass")
+
+                page.once("dialog", lambda modal: modal.accept())
+                await pending.get_by_role("button", name="Confirmar variante").click()
+                await pending.get_by_role("checkbox").scroll_into_view_if_needed()
+                await expect(pending.get_by_role("checkbox")).to_be_enabled()
+                await pending.get_by_role("checkbox").check()
+                await expect(pending.locator("[data-download]")).to_be_enabled()
+                await expect(page.locator("#download-marked")).to_have_text("Baixar fotos selecionadas (2)")
+                print("Chromium: aprovação, descarga em lote, 403, nova fonte, variante errada, imagem genérica e URLs de variantes validados.")
+            finally:
+                await browser.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

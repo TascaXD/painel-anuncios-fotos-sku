@@ -1,6 +1,6 @@
 import { extractGallery as extractKabumGallery } from "./kabum.js";
 import { pageByteLimit, readLimitedBytes } from "./response-limits.js";
-import { barcodeConflict, brandConflict, capacityAssessment, checkPhotoVariant, evaluateMatch, includesReference, isVinikHub, matchingBrand, poweraPartFamily, poweraPartNumber, productReference, rankCandidates, references, sameBarcode, searchBarcode, searchPhrase, variantConflict, vinikHubBarcode } from "./matching.js";
+import { barcodeConflict, brandConflict, capacityAssessment, checkPhotoVariant, conflictingRamDetails, evaluateMatch, includesReference, isVinikHub, matchingBrand, poweraPartFamily, poweraPartNumber, productReference, rankCandidates, references, sameBarcode, searchBarcode, searchPhrase, variantConflict, vinikHubBarcode } from "./matching.js";
 
 const sources = [
   { name: "KaBuM", host: "kabum.com.br", path: /^\/produto\/(\d+)/, search: (q) => `https://www.kabum.com.br/busca/${q}` },
@@ -318,7 +318,7 @@ function sourceOf(url) {
   return sources.find((source) => url.hostname === source.host || url.hostname.endsWith("." + source.host));
 }
 
-function identify(value, base) {
+export function identify(value, base) {
   const url = value && httpsUrl(value, base);
   if (!url) return null;
   const source = sourceOf(url);
@@ -327,10 +327,12 @@ function identify(value, base) {
   const id = path.slice(1).find(Boolean) || url.pathname;
   if (source.name === "Amazon") url.pathname = "/dp/" + id.toUpperCase();
   const seller = url.searchParams.get("seller_id");
+  const variant = url.searchParams.get("variant");
   url.search = "";
   if (seller && source.name === "Magalu") url.searchParams.set("seller_id", seller);
+  if (variant) url.searchParams.set("variant", variant);
   url.hash = "";
-  return { url: url.href, source: source.name, priority: sources.indexOf(source), key: source.name + ":" + id.replace(/^MLB-/i, "MLB"), slug: url.pathname.replace(/[-_/]/g, " ") };
+  return { url: url.href, source: source.name, priority: sources.indexOf(source), key: source.name + ":" + id.replace(/^MLB-/i, "MLB") + url.search, slug: url.pathname.replace(/[-_/]/g, " ") };
 }
 
 function* structuredProducts(document) {
@@ -341,7 +343,7 @@ function* structuredProducts(document) {
       return;
     }
     if ([entry["@type"]].flat().some((type) => type === "Product" || type === "ProductGroup")) yield entry;
-    for (const field of ["@graph", "mainEntity", "itemListElement", "item"]) yield* scan(entry[field]);
+    for (const field of ["@graph", "mainEntity", "itemListElement", "item", "hasVariant"]) yield* scan(entry[field]);
   }
   for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
     try {
@@ -548,6 +550,22 @@ export async function findSources(item, signal) {
   return [...selected.values()].slice(0, 10);
 }
 
+export async function discoverMoreSources(item, attempted, signal) {
+  const model = productReference(item);
+  const title = searchPhrase(item);
+  const brand = item.vendor?.trim();
+  if (!model || !brand) return [];
+  const variant = title.replace(model, "").trim().slice(0, 160);
+  const found = await searchIndex(`"${brand}" "${model}" ${variant}`, signal, false);
+  signal?.throwIfAborted();
+  const seen = new Set(attempted.map(url => identify(url)?.key || url));
+  return rankCandidates(item, found || []).filter(candidate => {
+    if (seen.has(candidate.key)) return false;
+    seen.add(candidate.key);
+    return true;
+  }).slice(0, 4).map(candidate => ({ ...candidate, discovery: "Segunda busca por fabricante, modelo e variante" }));
+}
+
 function nuvemshopPhotoSize(url) {
   return /(?:^|\.)mitiendanube\.com$/i.test(url.hostname)
     ? url.pathname.match(/-(\d{2,4})-(\d{1,4})(?=\.(?:jpe?g|png|webp|avif)$)/i)
@@ -702,15 +720,21 @@ export function extractProductGallery(document, pageUrl) {
   const products = [...structuredProducts(document)].filter((entry) => [entry["@type"]].flat().includes("Product"));
   const productUrl = (entry) => httpsUrl(entry.url || [entry.offers].flat().find((offer) => offer?.url)?.url ||
     (typeof entry["@id"] === "string" && !entry["@id"].startsWith("#") ? entry["@id"] : undefined), pageUrl);
-  const product = products.find((product) => {
+  const requestedVariant = page.searchParams.get("variant");
+  const variantProduct = requestedVariant && products.find(entry => {
+    const url = productUrl(entry);
+    return url?.origin === page.origin && url.pathname.replace(/\/$/, "") === page.pathname.replace(/\/$/, "") &&
+      url.searchParams.get("variant") === requestedVariant;
+  });
+  const product = variantProduct || (!requestedVariant && (products.find((product) => {
     const url = productUrl(product);
     if (!url) return false;
     const match = identify(url.href);
     return info && match ? match.key === info.key :
       url.origin === page.origin && url.pathname.replace(/\/$/, "") === page.pathname.replace(/\/$/, "");
-  }) || (products.length === 1 && !productUrl(products[0]) ? products[0] : null);
+  }) || (products.length === 1 && !productUrl(products[0]) ? products[0] : null)));
   const heading = (document.querySelector("#productTitle, h1.page-title, main h1") || document.querySelector("h1"))?.textContent?.trim();
-  let title = heading || product?.name || document.querySelector('meta[property="og:title"]')?.content || "";
+  let title = variantProduct?.name || heading || product?.name || document.querySelector('meta[property="og:title"]')?.content || "";
   const kabum = store?.name === "KaBuM" && store.path.exec(page.pathname);
   const knownGallery = kabum ? extractKabumGallery(document, kabum[1]) : null;
   let photos = knownGallery?.photos.length ? knownGallery.photos : galleryImages(document, pageUrl, product);
@@ -743,7 +767,7 @@ export function extractProductGallery(document, pageUrl) {
   const declared = [modelValue, product?.mpn, ...(knownGallery?.explicitCodes || [])].filter(Boolean);
   const description = document.createElement("div");
   description.innerHTML = String(product?.description || "");
-  const sections = [description, ...document.querySelectorAll('[itemprop="description"], #productDescription, [data-testid*="description" i], [id*="descricao" i], [id*="description" i], [id*="specification" i], #productDetails_techSpec_section_1')];
+  const sections = [description, ...(variantProduct ? [] : document.querySelectorAll('[itemprop="description"], #productDescription, [data-testid*="description" i], [id*="descricao" i], [id*="description" i], [id*="specification" i], #productDetails_techSpec_section_1'))];
   const descriptions = sections.map((section) => {
     const walker = document.createTreeWalker(section, NodeFilter.SHOW_TEXT);
     const parts = [];
@@ -752,13 +776,13 @@ export function extractProductGallery(document, pageUrl) {
     }
     return parts.join(" ");
   });
-  for (const row of document.querySelectorAll("tr,dt")) {
+  for (const row of variantProduct ? [] : document.querySelectorAll("tr,dt")) {
     const label = row.matches("dt") ? row : row.firstElementChild;
     if (/^(?:modelo|refer[eê]ncia|mpn|part number|p\.\s*n\.?|model number|número do modelo)\s*:?$/i.test(label?.textContent.trim() || "")) {
       declared.push(label.nextElementSibling?.textContent || "");
     }
   }
-  const technicalText = (document.querySelector("main") || document.body)?.textContent || "";
+  const technicalText = variantProduct ? description.textContent : (document.querySelector("main") || document.body)?.textContent || "";
   if (store?.name === "Compumaq" && /\bmodelo\s*:\s*HC-10\s*-\s*34224\b/i.test(technicalText)) {
     declared.push("HC-10", "34224");
   }
@@ -777,9 +801,15 @@ export function extractProductGallery(document, pageUrl) {
       return image.hostname === "img.creative.com" && image.pathname.startsWith("/images/products/hero/creative-t60/");
     });
   }
+  if (variantProduct) {
+    photos = declaredPhotos.filter(Boolean).map(value => httpsUrl(value, pageUrl)).filter(Boolean).map(url => url.href);
+  }
+  photos = photos.filter(url => !/(?:^|[/_-])(?:placeholder|no[-_]?image|sem[-_]?imagem|og[-_]image)(?:[./_-]|$)/i.test(new URL(url).pathname) &&
+    !(new URL(url).hostname === "img.kalunga.com.br" && new URL(url).pathname === "/padrao/kalunga.jpg"));
   const declaredPhotoKeys = new Set(declaredPhotos.filter(Boolean).map((url) => httpsUrl(url, pageUrl)).filter(Boolean).map(imageIdentity));
   return {
     url: page.href, source: store?.name || page.hostname, title, photos, descriptions,
+    variantPhotosBound: Boolean(variantProduct && photos.length),
     brand: productBrand(product) || visibleBrand ||
       (store?.name === "BringIT" || samsungPhotos.length ? store.name : ""),
     activeVariant, declaredPhotos: photos.filter((url) => declaredPhotoKeys.has(imageIdentity(new URL(url)))),
@@ -872,6 +902,11 @@ export async function loadGallery(value, item, { signal, automatic = false, cros
     throw error;
   }
   const gallery = extractProductGallery(response.document, response.url);
+  const requestedVariant = url.searchParams.get("variant");
+  if (requestedVariant && new URL(response.url).searchParams.get("variant") !== requestedVariant) {
+    gallery.url = url.href;
+    gallery.variantPhotosBound = false;
+  }
   if (!gallery.photos.length) {
     const memory = documentedMemoryGallery(item, url.href);
     if (memory && response.url === url.href) return validateGallery(memory, item, automatic, crossCheck);
@@ -983,6 +1018,13 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     .some((value) => includesReference(value, expected)));
   const truncatedTelevisionCode = television && gallery.source === "KaBuM" && includesReference(identifyingTitle, expected)
     ? expectedCode.slice(0, -2) : "";
+  const voltageText = [gallery.title, gallery.model, ...gallery.explicitCodes, ...gallery.descriptions].join(" ");
+  const bivolt = /\bbivolt\b/i.test(gallery.title) && /\bbivolt\b/i.test(searchPhrase(item));
+  const multipleVoltages = /\b(?:110|127)\s*(?:v(?:olts?)?\b|(?=\s*[/–-]\s*220))/i.test(voltageText) &&
+    /\b220\s*v(?:olts?)?\b/i.test(voltageText) ||
+    /\b[\w]+-(?:110|127)\b/i.test(voltageText) && /\b[\w]+-220\b/i.test(voltageText);
+  const voltageDivergence = /\b(?:110|127|220)\s*v\b/i.test(searchPhrase(item)) &&
+    !bivolt && multipleVoltages && !gallery.variantPhotosBound;
   const reviewedTitle = reviewedTitleMatch(item, gallery);
   const fortrekReference = gallery.source === "Fortrek" && sameBarcode(item.barcode, gallery.barcode) && directReference;
   const conflicts = officialPowerA || officialT60 || officialH500 || instaxGallery || samsungOfficial ? [] : conflictingModels(expected, declared, [gallery.title, ...descriptionEvidence].map(normalizeModel))
@@ -990,6 +1032,8 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     .filter(code => !(reviewedTitle && (expectedCode === "TAQ2000" && /^TAQ2000(?:BK(?:\/00)?)?$/i.test(code) ||
       expectedCode === "MP300G" && /^MP300G-BR$/i.test(code) ||
       expectedCode === "HSC408U32F48G" && /^HSC408U32F4(?:[- ]?8G)?$/i.test(code))))
+    .filter(code => !voltageDivergence || !expectedCode ||
+      !new RegExp(`^${expectedCode.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-(?:110|127|220)(?:V)?$`, "i").test(code))
     .filter((code) => !vinikStand || !/^(?:152839|CP152839|JT3057N)$/i.test(code))
     .filter((code) => code.toUpperCase() !== truncatedTelevisionCode)
     .filter((code) => !(epsonInk && verifiedModel && /^T962$/i.test(code)))
@@ -1061,10 +1105,14 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     throw error;
   }
   const notes = catalogWarnings(item);
+  const ramDivergence = conflictingRamDetails(searchPhrase(item), [item.description, ...gallery.descriptions]);
+  const variantParam = new URL(gallery.url).searchParams.has("variant");
+  const pendingReasons = [
+    ramDivergence && "Há capacidades de RAM diferentes no título e na descrição. Confira a etiqueta do módulo.",
+    voltageDivergence && "A página menciona 127 V e 220 V sem vincular as fotos à variante.",
+    variantParam && !gallery.variantPhotosBound && "A página não vincula as fotos à variante indicada no endereço."
+  ].filter(Boolean);
   if (reviewedTitle && expectedCode === "TAQ2000") notes.push("O cadastro informa TAQ2000. As fotos mostram a versão preta TAQ2000BK/00. Confira a cor.");
-  if (reviewedTitle && item.barcode === "7908598501288" && gallery.descriptions.some(text => /8\s*gb/i.test(text))) {
-    notes.push("O modelo e o título indicam 16 GB. A descrição da loja também menciona 8 GB. Confira a etiqueta do módulo.");
-  }
   if (conflictMessage) notes.push(conflictMessage);
   else if (reusedBarcode) notes.push(reusedBarcode);
   if (confirmedAlternate && expectedPowerA !== alternate.official) {
@@ -1086,6 +1134,7 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     ? "Marca e título compatíveis. Confira a versão, pois o cadastro não tem EAN nem referência."
     : "Confira a referência e a variante antes de baixar.");
   if (warning) notes.push(warning);
+  notes.push(...pendingReasons);
   const { descriptions, declaredPhotos, activeVariant, ...photoDetails } = gallery;
   const sourceReference = officialH500 ? lenovoH500.reference :
     officialPowerA ? poweraPartNumber(gallery.model) || (confirmedAlternate ? alternate.official : listedPowerA) :
@@ -1107,7 +1156,7 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
   const primaryVariant = manufacturerNames.has(manufacturer?.name) && manufacturer.name === gallery.source && identify(gallery.url) &&
     Boolean(gallery.source === "PowerA" ? exactPowerAVariant && activeVariant :
       officialT60 || officialH500 || (brandConfirmed && directReference && referenceConfirmed && !variantUnconfirmed));
-  const result = { ...photoDetails, identityConflict, brandConfirmed, directReference: directReference || dualCharger, confirmedVariant, variantUnconfirmed,
+  const result = { ...photoDetails, variantPending: Boolean(pendingReasons.length), identityConflict, brandConfirmed, directReference: directReference || dualCharger, confirmedVariant, variantUnconfirmed,
     reviewMatch: Boolean(reviewMatch || dualCharger || catalogTelevisionConflict),
     unreliableBarcode: Boolean(dualCharger || reusedBarcode || catalogBarcodeConflict(item)),
     officialPhotos: !identityConflict && primaryVariant ? (declaredPhotos || []) : [],
