@@ -312,3 +312,28 @@ test("a identidade de descoberta mantém duas variantes e remove apenas parâmet
   assert.equal(first.url, "https://loja.fortrek.com.br/mouse-fortrek-exemplo?variant=123");
   assert.notEqual(first.key, second.key);
 });
+
+test("a loja pública confirma o SKU exato na ficha e usa os dados da variante, independentemente do endereço", async (t) => {
+  const { lookupPublicSku } = await import("./extensao/syma-catalog.js");
+  t.mock.method(globalThis, "fetch", async (value) => {
+    const url = new URL(value);
+    if (url.pathname === "/search/suggest.json") {
+      assert.equal(url.searchParams.get("resources[options][fields]"), "variants.sku");
+      return Response.json({ resources: { results: { products: [{ handle: "nome-antigo" }, { handle: "sem-match" }] } } });
+    }
+    const sku = url.pathname.endsWith("/nome-antigo.js") ? "58584" : "585840";
+    return new Response(JSON.stringify({ title: "Lexar 64 GB", vendor: "Lexar", description: "LJDV40-64GAB",
+      variants: [{ sku, barcode: "843367105229" }], images: [] }), { headers: { "Content-Type": "text/javascript; charset=utf-8" } });
+  });
+  const result = await lookupPublicSku("58584");
+  assert.equal(result.title, "Lexar 64 GB");
+  assert.equal(result.barcode, "843367105229");
+  assert.deepEqual(result.catalogPhotos, []);
+  assert.equal(await lookupPublicSku("5858"), null);
+});
+
+test("a consulta pública informa HTTP 403 em vez de tratar o cadastro como ausente", async (t) => {
+  const { lookupPublicSku } = await import("./extensao/syma-catalog.js");
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 403 }));
+  await assert.rejects(lookupPublicSku("58584"), /HTTP 403/);
+});

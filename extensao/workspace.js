@@ -1,3 +1,4 @@
+import { lookupPublicSku } from "./syma-catalog.js";
 import { applyCatalog, assignTitle, buildCatalog, mergeCatalogs } from "./catalogo.js";
 import { includesReference, isVinikHub, poweraPartFamily, poweraPartNumber, productReference, sameBarcode, searchBarcode, searchPhrase, variantConflict } from "./matching.js";
 import { catalogWarnings, confirmPartNumbers, extractProductGallery, findSources, discoverMoreSources, identify, imageIdentity, loadGallery, validateGallery } from "./sources.js";
@@ -204,9 +205,12 @@ function renderCard(item, refocus) {
   if (item.barcodeOptions?.length) {
     body.append(node("p", `EANs divergentes no CSV (${item.barcodeOptions.join(" e ")}). Confira o cadastro. A busca usa a referência e o título.`, "subtle warning"));
   }
-  if (!item.title) renderMissing(body, item);
+  if (!item.title) {
+    renderMissing(body, item);
+    if (statusBySku.has(item.sku)) body.append(node("p", statusBySku.get(item.sku), "subtle warning"));
+  }
   if (gallery) renderGallery(body, item, job, gallery.fromShopifyCatalog ? [] : evidence);
-  else if (job) body.append(node("p", job.type === "replace" ? "Carregando galeria…" : job.type === "queued" ? "Aguardando busca…" : "Buscando a melhor fonte…", "loading"));
+  else if (job) body.append(node("p", job.type === "replace" ? "Carregando galeria…" : job.type === "queued" ? "Aguardando busca…" : !item.title ? "Consultando o catálogo público da Syma…" : "Buscando a melhor fonte…", "loading"));
   else if (item.title) {
     const message = item.candidates?.length ? "As fontes encontradas estão disponíveis para revisão." : "Nenhuma fonte confiável encontrada.";
     if (!hasCatalogPhotos || statusBySku.has(item.sku)) {
@@ -297,7 +301,7 @@ function gallerySelectable(item) {
 }
 
 function shopifyPhotos(item) {
-  return item.titleSource === "catalog"
+  return ["catalog", "storefront"].includes(item.titleSource)
     ? (item.catalogPhotos || []).filter((url) => /^https:\/\/cdn\.shopify\.com\//i.test(url)) : [];
 }
 
@@ -495,9 +499,9 @@ async function reviewSavedPhotoCopies(items) {
 
 function scheduleSearches(items = state.queue, force = false) {
   for (const item of items) {
-    if (!state.queue.includes(item) || !item.title || jobs.has(item.sku)) continue;
+    if (!state.queue.includes(item) || jobs.has(item.sku) || (!item.title && catalogMatches(item).length)) continue;
     const previousGalleryReady = [29, 30].includes(item.searchVersion) && galleryReady(item) && item.gallery.photos.length;
-    if (!force && (previousGalleryReady || item.searchVersion === searchVersion)) continue;
+    if (!force && (previousGalleryReady || item.searchVersion === searchVersion || (!item.title && statusBySku.has(item.sku)))) continue;
     statusBySku.delete(item.sku);
     delete item.galleryAssessment;
     jobs.set(item.sku, { type: "queued" });
@@ -533,6 +537,20 @@ function pump() {
 async function searchItem(item, job) {
   const signal = job.controller.signal;
   item.searchVersion = 0;
+  if (!item.title) {
+    const product = await lookupPublicSku(item.sku, signal).catch(error => {
+      signal.throwIfAborted();
+      throw new Error(error.name === "TimeoutError" ? "A consulta pública da Syma demorou demais. Tente novamente." : error.message);
+    });
+    signal.throwIfAborted();
+    if (!product?.title) {
+      statusBySku.set(item.sku, "Nenhum cadastro público confirmou este SKU. Informe o título ou tente novamente.");
+      return;
+    }
+    assignTitle(item, product, "storefront");
+    await save();
+    renderCard(item);
+  }
   const catalogPhotos = shopifyPhotos(item);
   if (catalogPhotos.length) {
     const notes = catalogWarnings(item);
@@ -723,7 +741,7 @@ function renderAlternatives(item) {
     alternatives.append(row);
   }
   if (!candidates.length) alternatives.append(node("p", job?.type === "search" || job?.type === "queued" ? "Procurando alternativas…" : "Nenhum anúncio encontrado para revisar.", "subtle"));
-  get("#retry").disabled = !item.title || Boolean(job);
+  get("#retry").disabled = Boolean(job) || (!item.title && Boolean(catalogMatches(item).length));
   get("#url-form button").disabled = job?.type === "replace";
 }
 

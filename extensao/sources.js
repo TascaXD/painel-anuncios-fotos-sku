@@ -8,6 +8,7 @@ const sources = [
   { name: "Mercado Livre", host: "mercadolivre.com.br", path: /\/(?:p\/)?(MLB-?\d+)\b/i, search: (q) => `https://lista.mercadolivre.com.br/${q.replaceAll("%20", "-")}` },
   { name: "Pichau", host: "pichau.com.br", path: /^\/([\w-]{8,})\/?$/, search: (q) => `https://www.pichau.com.br/search?q=${q}` },
   { name: "Magalu", host: "magazineluiza.com.br", path: /\/p\/([\w]+)\b/i, search: (q) => `https://www.magazineluiza.com.br/busca/${q.replaceAll("%20", "%2B")}/` },
+  { name: "Inlog Store", host: "inlogstore.com.br", path: /^\/produto\/[\w-]+\/?$/i },
   { name: "BFTech", host: "bftech.inf.br", path: /^\/todos\/[\w-]+\/?$/i },
   { name: "Bz Tech", host: "bztech.com.br", path: /^\/hp\/[\w-]+\/?$/i },
   { name: "Diva Cosméticos", host: "divacosmeticos.com.br", path: /^\/[\w-]+\/?$/i },
@@ -85,6 +86,8 @@ function documentedMemoryGallery(item, url) {
 }
 
 const catalogLinks = {
+  "843367105229": ["https://www.pichau.com.br/pen-drive-lexar-v40-64gb-usb-2-0-ljdv40-64gab",
+    "https://inlogstore.com.br/produto/pen-drive-lexar-jump-drive-64gb-preto-ljdv40-64gab"],
   "TAQ2000": ["https://www.amazon.com.br/dp/B0FBH7YK3Y"],
   "PMGZ49C24": ["https://www.pcyes.com.br/monitor-gamer-pcyes-z-max-z-49-c-49-curvo-dqhd-240-hz-0-1-ms-hdmi-dp-usb-c-has-speaker-freesync-black-vulcan-pmgz-49-c-240-bv"],
   "4711474990594": ["https://www.kadri.com.br/notebook-acer-aspire-go-15-ag15-51p-53vz-153-wuxga-intel-core-5-120u-8gb-ram-25/p"],
@@ -645,6 +648,13 @@ function galleryImages(document, pageUrl, product) {
       add(image.contentUrl || image.url, score);
     }
   };
+  if (sourceOf(new URL(pageUrl))?.name === "Inlog Store") {
+    const slug = new URL(pageUrl).pathname.match(/^\/produto\/([a-z0-9-]+)\/?$/i)?.[1];
+    if (slug) {
+      const productMedia = new RegExp(`/media/inlog/produtos/${slug}-\\d+\\.(?:webp|jpg|png)`, "gi");
+      for (const image of document.documentElement.innerHTML.match(productMedia) || []) add(image, 1800);
+    }
+  }
   for (const image of [product?.image].flat()) addStructured(image);
   for (const script of document.querySelectorAll('script[type="text/x-magento-init"]')) {
     if (!script.textContent.includes("mage/gallery/gallery")) continue;
