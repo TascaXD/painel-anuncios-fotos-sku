@@ -150,7 +150,7 @@ function flashDriveCapacity(expected, actual, details) {
   if (wanted.size !== 1) return null;
 
   const fields = details.flatMap(text => [...String(text || "").matchAll(new RegExp(
-    `\\bcapacidade(?:\\s+de armazenamento)?\\s*[:=]?\\s*${amount}`, "gi"))]);
+    `\\b(?:capacidade(?:\\s+(?:de\\s+)?armazenamento)?|armazenamento)\\s*[:=]?\\s*${amount}`, "gi"))]);
   const offered = new Set([...titleSizes(actual), ...sizes(fields)]);
   const evidence = [...new Set(fields.map(match => match[0]))].join(" · ");
   return { conflict: [...offered].some(size => !wanted.has(size)), missing: !offered.size,

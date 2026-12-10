@@ -27,10 +27,11 @@ let updatingCatalog = false;
 let bulkDownloading = false;
 const elements = new Map();
 const jobs = new Map();
-const searchVersion = 33;
+const searchVersion = 34;
+const updatedSkuChecks = new Set(["58387", "20440"]);
 const revisedSkuChecks = new Set(["39781", "58387", "20440", "58532"]);
 const previousSkuChecks = new Set(["58390", "58396", "58520", ...revisedSkuChecks]);
-const galleryValidationVersion = 15;
+const galleryValidationVersion = 16;
 const statusBySku = new Map();
 let workers = 0;
 const previewCache = new Map();
@@ -542,8 +543,9 @@ async function reviewSavedPhotoCopies(items) {
 function scheduleSearches(items = state.queue, force = false, supplement = false) {
   for (const item of items) {
     if (!state.queue.includes(item) || jobs.has(item.sku) || (!item.title && catalogMatches(item).length)) continue;
-    const previousChecks = item.searchVersion === 32 ? revisedSkuChecks : previousSkuChecks;
-    const previousGalleryReady = !previousChecks.has(item.sku) && [29, 30, 31, 32].includes(item.searchVersion) &&
+    const previousChecks = item.searchVersion === 33 ? updatedSkuChecks :
+      item.searchVersion === 32 ? revisedSkuChecks : previousSkuChecks;
+    const previousGalleryReady = !previousChecks.has(item.sku) && [29, 30, 31, 32, 33].includes(item.searchVersion) &&
       galleryReady(item) && item.gallery.photos.length;
     if (!force && (previousGalleryReady || item.searchVersion === searchVersion || (!item.title && statusBySku.has(item.sku)))) continue;
     statusBySku.delete(item.sku);
@@ -1095,7 +1097,9 @@ for (const item of state.queue) {
   if (item.titleSource === "catalog" && !item.handle) applyCatalog(item, catalog?.products);
   const reference = productReference(item);
   const gallery = item.gallery;
-  if (gallery && gallery.validationVersion < galleryValidationVersion && revisedSkuChecks.has(item.sku) && !gallery.fromShopifyCatalog) {
+  const needsVariantReview = gallery && (gallery.validationVersion < 15 && revisedSkuChecks.has(item.sku) ||
+    gallery.validationVersion < 16 && updatedSkuChecks.has(item.sku));
+  if (needsVariantReview && !gallery.fromShopifyCatalog) {
     gallery.variantApproved = false;
     gallery.variantPending = true;
     queueChanged = true;

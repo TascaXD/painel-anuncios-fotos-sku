@@ -981,6 +981,11 @@ export async function loadGallery(value, item, { signal, automatic = false, cros
   return validateGallery(gallery, item, automatic, crossCheck);
 }
 
+function fortrekReferenceSuffix(title) {
+  const match = title?.match(/(?:[-–—]\s*(\d{5})|\(\s*(\d{5})\s*\))\s*$/);
+  return match?.[1] || match?.[2];
+}
+
 export function validateGallery(gallery, item, automatic = false, crossCheck = false) {
   if (!gallery.title || !gallery.photos.length) throw new Error("Não encontrei fotos de produto nesta página.");
   const expected = productReference(item);
@@ -1094,7 +1099,7 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     !bivolt && multipleVoltages && !gallery.variantPhotosBound;
   const reviewedTitle = reviewedTitleMatch(item, gallery);
   const fortrekReference = gallery.source === "Fortrek" && directReference;
-  const fortrekCatalogCode = gallery.source === "Fortrek" && searchPhrase(item).match(/\s[-–—]\s(\d{5})\s*$/)?.[1];
+  const fortrekCatalogCode = gallery.source === "Fortrek" && fortrekReferenceSuffix(item.title);
   const cabinetMonitor = expectedCode === "PMGZ49C24";
   const black240Monitor = /\b(?:black|preto)\b/i.test(gallery.title) && /\b49(?:\s*(?:["″]|pol)|\b)/.test(gallery.title) &&
     /\b240\s*hz\b/i.test(gallery.title) && !/\b(?:white|branco|120\s*hz)\b/i.test(gallery.title);
@@ -1116,7 +1121,7 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     ["Amazon", "Mercado Livre"].includes(gallery.source) && (!expectedProcessorColor || !offeredProcessorColor));
   const alternateFortrekCodes = fortrekCatalogCode ? [...new Set([
     ...gallery.explicitCodes.filter(code => /^\d{5}$/.test(code)),
-    gallery.title.match(/\s[-–—]\s(\d{5})\s*$/)?.[1]
+    fortrekReferenceSuffix(gallery.title)
   ].filter(code => code && code !== fortrekCatalogCode))] : [];
   const conflicts = officialPowerA || officialT60 || officialH500 || instaxGallery || samsungOfficial ? [] : conflictingModels(expected, declared, [gallery.title, ...descriptionEvidence].map(normalizeModel))
     .filter(code => !(fortrekReference && gallery.explicitCodes.includes(code) &&

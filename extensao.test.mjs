@@ -354,6 +354,34 @@ test("PD590 distingue capacidade de armazenamento da ficha e velocidade", () => 
   assert.equal(capacityAssessment(expected, actual + " 64 MB/s").missing, true);
 });
 
+test("PD590 reconhece os rótulos alternativos da ficha sem confundir velocidade", () => {
+  const expected = "PEN DRIVE 64 GB MULTILASER PD590";
+  const actual = "Pen Drive PD590";
+  for (const [label, gap] of [["Capacidade Armazenamento", ""], ["Armazenamento:", " "]]) {
+    const confirmation = `${label} 64${gap}GB`;
+    assert.deepEqual(capacityAssessment(expected, actual, [confirmation]),
+      { conflict: false, missing: false, evidence: confirmation });
+    assert.equal(capacityAssessment(expected, actual, [`${label} 32${gap}GB`]).conflict, true);
+    assert.equal(capacityAssessment(expected, actual + " 64 GB", [`${label} 32${gap}GB`]).conflict, true);
+    assert.deepEqual(capacityAssessment(expected, actual, [`${label} 64 MB/s`]),
+      { conflict: false, missing: true });
+  }
+});
+
+test("Fortrek compara a referência com espaços, hífen colado e parênteses mesmo com EAN igual", () => {
+  const barcode = "7898554607362";
+  const gallery = { url: "https://loja.fortrek.com.br/mouse-pad-fortrek-qa", source: "Fortrek",
+    title: "Mouse Pad Fortrek Speed MPG101 Preto", barcode, explicitCodes: ["77414"],
+    descriptions: [], photos: ["https://example.com/a.jpg"] };
+  for (const suffix of [" - 77414", " (77414)", "-77414"]) {
+    const item = { title: "Mouse Pad Fortrek Speed MPG101 Preto" + suffix, barcode, vendor: "Fortrek" };
+    const accepted = validateGallery(gallery, item, true);
+    assert.equal(accepted.referenceConfirmed, true, suffix);
+    assert.equal(accepted.variantPending, false, suffix);
+    assert.throws(() => validateGallery({ ...gallery, explicitCodes: ["77415"] }, item, true), /77414.*77415/, suffix);
+  }
+});
+
 test("Fortrek aceita MPG101 com código 77414 e rejeita código alheio", () => {
   const item = { title: "Mouse Pad Fortrek Speed MPG101 Preto - 77414", vendor: "Fortrek" };
   const gallery = { url: "https://loja.fortrek.com.br/mouse-pad-fortrek-qa", source: "Fortrek",

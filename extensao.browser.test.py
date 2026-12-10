@@ -114,7 +114,7 @@ async def main():
                 await page.evaluate('''async ({ ram, photo, dryer }) => {
                   const { validateGallery } = await import("./sources.js");
                   const pending = { sku: "58439", title: "Memória 16GB DDR4 3200 Alltek Notebook",
-                    vendor: "Alltek", barcode: "7908598501288", searchVersion: 33, selected: [photo] };
+                    vendor: "Alltek", barcode: "7908598501288", searchVersion: 34, selected: [photo] };
                   pending.gallery = { ...validateGallery({ url: "https://www.kabum.com.br/produto/728212", source: "KaBuM",
                     title: ram, descriptions: ["Conteúdo: memória 8 GB DDR4"], explicitCodes: [], photos: [photo, photo + "?second=1"] }, pending, true),
                     validationVersion: 13 };
