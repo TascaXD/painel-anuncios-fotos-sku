@@ -215,7 +215,6 @@ function reviewedTitleMatch(item, gallery) {
   if (!Object.hasOwn(reviewedTitles, key) || item.catalogBarcodeConflict) return false;
   const page = identify(gallery.url);
   if (!page || !catalogLinks[key].some(url => identify(url)?.key === page.key)) return false;
-  if (key === "PMGZ49C24" && !/PMGZ49C240BV/i.test(item.description)) return false;
   if (key === "6976695091606" && !/HSC408U32C4[ -]*8G/i.test([gallery.title, gallery.model, ...gallery.descriptions].join(" "))) return false;
   return reviewedTitles[key].every(pattern => pattern.test(gallery.title));
 }
@@ -873,6 +872,7 @@ export function extractProductGallery(document, pageUrl) {
     url: page.href, source: store?.name || page.hostname, title, photos, descriptions,
     photoAlternatives: variantProduct ? {} : Object.fromEntries(Object.entries(photoAlternatives).map(([key, urls]) => [key, [...urls].slice(0, 8)])),
     variantPhotosBound: Boolean(variantProduct && photos.length),
+    selectedVariantColor: variantProduct?.color || "",
     brand: productBrand(product) || visibleBrand ||
       (store?.name === "BringIT" || samsungPhotos.length ? store.name : ""),
     activeVariant, declaredPhotos: photos.filter((url) => declaredPhotoKeys.has(imageIdentity(new URL(url)))),
@@ -972,6 +972,7 @@ export async function loadGallery(value, item, { signal, automatic = false, cros
       requestIdentity?.key && requestIdentity.key !== responseIdentity?.key) {
     gallery.url = url.href;
     gallery.variantPhotosBound = false;
+    gallery.selectedVariantColor = "";
   }
   if (!gallery.photos.length) {
     const memory = documentedMemoryGallery(item, url.href);
@@ -1093,23 +1094,33 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     !bivolt && multipleVoltages && !gallery.variantPhotosBound;
   const reviewedTitle = reviewedTitleMatch(item, gallery);
   const fortrekReference = gallery.source === "Fortrek" && directReference;
-  const fortrekCatalogCode = fortrekReference && searchPhrase(item).match(/\s[-–—]\s(\d{5})\s*$/)?.[1];
+  const fortrekCatalogCode = gallery.source === "Fortrek" && searchPhrase(item).match(/\s[-–—]\s(\d{5})\s*$/)?.[1];
   const cabinetMonitor = expectedCode === "PMGZ49C24";
   const black240Monitor = /\b(?:black|preto)\b/i.test(gallery.title) && /\b49(?:\s*(?:["″]|pol)|\b)/.test(gallery.title) &&
     /\b240\s*hz\b/i.test(gallery.title) && !/\b(?:white|branco|120\s*hz)\b/i.test(gallery.title);
-  const processorColor = title => {
-    const label = title.replace(/\bblack\s*(?:[+&]|and)?\s*decker\b/gi, "");
-    if (/\b(?:preto|black)\b/i.test(label)) return "preto";
-    if (/\b(?:cinza|gris|gray|grey)\b/i.test(label)) return "cinza";
-    return "";
+  const processorColors = value => {
+    const text = String(value || "").replace(/\bblack\s*(?:[+&-]|and)?\s*decker\b/gi, "");
+    return [/\b(?:pret[oa]|black)\b/i, /\b(?:cinza|gris|gray|grey)\b/i]
+      .flatMap((pattern, index) => pattern.test(text) ? [index === 0 ? "preto" : "cinza"] : []);
   };
-  const expectedProcessorColor = expectedCode === "MP300G" ? processorColor([searchPhrase(item), item.description].join(" ")) : "";
-  const offeredProcessorColor = expectedCode === "MP300G" ? processorColor(gallery.title) : "";
-  const processorNeedsColor = expectedCode === "MP300G" && ["Amazon", "Mercado Livre"].includes(gallery.source) &&
-    (!expectedProcessorColor || !offeredProcessorColor);
+  const processor = expectedCode === "MP300G";
+  const wantedProcessorColors = processor ? processorColors([searchPhrase(item), item.description].join(" ")) : [];
+  const colorFields = processor ? gallery.descriptions.flatMap(text => [...String(text).matchAll(
+    /\b(?:cor(?:es)?|color)\s*[:=]\s*([^.;|\n]{1,70})/gi)].map(match => match[1])) : [];
+  const listedProcessorColors = processor ? processorColors([gallery.title, ...colorFields].join(" ")) : [];
+  const selectedProcessorColors = processor && gallery.variantPhotosBound ? processorColors(gallery.selectedVariantColor) : [];
+  const expectedProcessorColor = wantedProcessorColors.length === 1 ? wantedProcessorColors[0] : "";
+  const offeredProcessorColor = selectedProcessorColors.length === 1 ? selectedProcessorColors[0] :
+    listedProcessorColors.length === 1 ? listedProcessorColors[0] : "";
+  const processorNeedsColor = processor && (listedProcessorColors.length > 1 && selectedProcessorColors.length !== 1 ||
+    ["Amazon", "Mercado Livre"].includes(gallery.source) && (!expectedProcessorColor || !offeredProcessorColor));
+  const alternateFortrekCodes = fortrekCatalogCode ? [...new Set([
+    ...gallery.explicitCodes.filter(code => /^\d{5}$/.test(code)),
+    gallery.title.match(/\s[-–—]\s(\d{5})\s*$/)?.[1]
+  ].filter(code => code && code !== fortrekCatalogCode))] : [];
   const conflicts = officialPowerA || officialT60 || officialH500 || instaxGallery || samsungOfficial ? [] : conflictingModels(expected, declared, [gallery.title, ...descriptionEvidence].map(normalizeModel))
     .filter(code => !(fortrekReference && gallery.explicitCodes.includes(code) &&
-      (code === fortrekCatalogCode || /^\d{5}$/.test(code) && sameBarcode(item.barcode, gallery.barcode))))
+      (code === fortrekCatalogCode || !fortrekCatalogCode && /^\d{5}$/.test(code) && sameBarcode(item.barcode, gallery.barcode))))
     .filter(code => !(reviewedTitle && (expectedCode === "TAQ2000" && /^TAQ2000(?:BK(?:\/00)?)?$/i.test(code) ||
       expectedCode === "MP300G" && /^MP300G-BR$/i.test(code) ||
       expectedCode === "HSC408U32F48G" && /^HSC408U32F4(?:[- ]?8G)?$/i.test(code))))
@@ -1136,6 +1147,7 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
   const variant = documentedColor || officialT60 ? {} : checkPhotoVariant(item, gallery);
   const capacity = capacityAssessment(searchPhrase(item), gallery.title, descriptionEvidence);
   const incompatible = cabinetMonitor && !black240Monitor ? "A fonte não confirma o monitor preto de 49″ e 240 Hz." :
+    alternateFortrekCodes.length ? `A referência Fortrek diverge: ${fortrekCatalogCode} no Shopify e ${alternateFortrekCodes.join(", ")} na fonte.` :
     expectedProcessorColor && offeredProcessorColor && expectedProcessorColor !== offeredProcessorColor ?
       "A cor do mini processador na fonte diverge do cadastro do Shopify." :
     categoryMismatch ? "O anúncio é de uma peça ou consumível. O Shopify descreve o produto completo." :
@@ -1192,7 +1204,7 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
   const ramDivergence = conflictingRamDetails(searchPhrase(item), [item.description, ...gallery.descriptions]);
   const variantParam = ["variant", "variation", "variation_id"].some(key => new URL(gallery.url).searchParams.has(key));
   const pendingReasons = [
-    processorNeedsColor && "O Shopify confirma 127 V. Confira a cor e as fotos da variante ativa na fonte.",
+    processorNeedsColor && "A cor das fotos ainda não foi confirmada. Confira a variante ativa e a tensão antes de baixar.",
     ramDivergence && "Há capacidades de RAM diferentes no título e na descrição. Confira a etiqueta do módulo.",
     voltageDivergence && "A página menciona 127 V e 220 V sem vincular as fotos à variante.",
     variantParam && !gallery.variantPhotosBound && "A página não vincula as fotos à variante indicada no endereço."

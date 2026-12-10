@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Fotos por SKU",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Encontre produtos por SKU e exporte fotos de catálogo em JPEG.",
   "permissions": ["storage", "downloads", "unlimitedStorage", "activeTab", "scripting", "contextMenus"],
   "host_permissions": [

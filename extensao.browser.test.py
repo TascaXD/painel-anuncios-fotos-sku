@@ -38,6 +38,7 @@ async def main():
     fortrek = "https://loja.fortrek.com.br/mouse-pad-qa-77414"
     responsive = "https://static.mundomax.com.br/produtos/77414"
     magalu = "https://www.magazineluiza.com.br/pen-drive-qa-pd590/p/eg4g0jckk9"
+    amazon_processor = "https://www.amazon.com.br/dp/B000000001"
     hits = []
 
     async def respond(route):
@@ -57,7 +58,12 @@ async def main():
             bitmap.resize((size, size)).save(resized, "PNG")
             await route.fulfill(body=resized.getvalue(), headers=headers, content_type="image/png")
             return
-        if url == fortrek:
+        if url.startswith(amazon_processor):
+            color = parse_qs(parsed.query).get("variant", [""])[0]
+            assets = [photo + "?angle=" + color] if color else [photo, photo + "?second=1"]
+            body = product(url, "Mini Processador Black+Decker MP300G 127V Cinza ou Preto",
+                           assets, color=color, gtin13="7896525060345")
+        elif url == fortrek:
             body = product(url, "Mouse Pad Fortrek Speed MPG101 Preto", responsive + "/550/1.jpg", sku="77414")
         elif url == magalu:
             body = '<main><h1>Pen Drive Multi PD590 64GB</h1><div data-testid="image-gallery">'
@@ -108,7 +114,7 @@ async def main():
                 await page.evaluate('''async ({ ram, photo, dryer }) => {
                   const { validateGallery } = await import("./sources.js");
                   const pending = { sku: "58439", title: "Memória 16GB DDR4 3200 Alltek Notebook",
-                    vendor: "Alltek", barcode: "7908598501288", searchVersion: 32, selected: [photo] };
+                    vendor: "Alltek", barcode: "7908598501288", searchVersion: 33, selected: [photo] };
                   pending.gallery = { ...validateGallery({ url: "https://www.kabum.com.br/produto/728212", source: "KaBuM",
                     title: ram, descriptions: ["Conteúdo: memória 8 GB DDR4"], explicitCodes: [], photos: [photo, photo + "?second=1"] }, pending, true),
                     validationVersion: 13 };
@@ -145,6 +151,18 @@ async def main():
                 }""", {"fortrek": fortrek, "magalu": magalu})
                 assert responsive_results[0].endswith("/100/1.jpg")
                 assert responsive_results[1:] == [[550, 1000, 2000], 2], responsive_results
+                processor = await page.evaluate("""async url => {
+                  const { loadGallery } = await import("./sources.js");
+                  const item = { title: "Mini Processador Black+Decker MP300G 127V preto", barcode: "7896525060345" };
+                  const generic = await loadGallery(url, item, { automatic: true });
+                  const black = await loadGallery(url + "?variant=Preto", item, { automatic: true });
+                  let rejection;
+                  try { await loadGallery(url + "?variant=Cinza", item, { automatic: true }); }
+                  catch (error) { rejection = error.message; }
+                  return [generic.variantPending, black.variantPending, black.photos, rejection];
+                }""", amazon_processor)
+                assert processor[:2] == [True, False]
+                assert processor[2] == [photo + "?angle=Preto"] and "cor" in processor[3]
                 await page.goto(base + "painel.html")
                 pending = page.locator('[data-sku="58439"]')
                 ready = page.locator('[data-sku="58437"]')

@@ -141,7 +141,25 @@ export function conflictingRamDetails(expected, details) {
   });
 }
 
+function flashDriveCapacity(expected, actual, details) {
+  const amount = "(\\d+(?:[.,]\\d+)?)\\s*(TB|GB)\\b(?!\\s*[/⁄])";
+  const sizes = matches => new Set([...matches].map(match =>
+    Number(match[1].replace(",", ".")) * (/tb/i.test(match[2]) ? 1000 : 1)));
+  const titleSizes = title => sizes(String(title || "").matchAll(new RegExp(`\\b${amount}`, "gi")));
+  const wanted = titleSizes(expected);
+  if (wanted.size !== 1) return null;
+
+  const fields = details.flatMap(text => [...String(text || "").matchAll(new RegExp(
+    `\\bcapacidade(?:\\s+de armazenamento)?\\s*[:=]?\\s*${amount}`, "gi"))]);
+  const offered = new Set([...titleSizes(actual), ...sizes(fields)]);
+  const evidence = [...new Set(fields.map(match => match[0]))].join(" · ");
+  return { conflict: [...offered].some(size => !wanted.has(size)), missing: !offered.size,
+    ...(evidence && { evidence }) };
+}
+
 export function capacityAssessment(expected, actual, technicalDetails = []) {
+  const flashDrive = /\bpen\s*drive\b/i.test(expected) && flashDriveCapacity(expected, actual, technicalDetails);
+  if (flashDrive) return flashDrive;
   const wanted = capacities(expected);
   const offered = capacities(actual);
   if (!wanted.size) return { conflict: false, missing: false };
@@ -161,18 +179,6 @@ export function capacityAssessment(expected, actual, technicalDetails = []) {
     wanted.set("ram", wanted.get("unknown"));
     wanted.delete("unknown");
   }
-  let evidence;
-  if (/\bpen\s*drive\b/i.test(expected) && wanted.size === 1 && wanted.has("unknown") && !offered.has("unknown")) {
-    const values = technicalDetails.flatMap(text => [...String(text || "").matchAll(
-      /\bcapacidade(?:\s+de armazenamento)?\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(TB|GB)\b(?!\s*\/)/gi)].map(match => match[0]));
-    for (const label of values) {
-      const sizes = capacities(label).get("unknown");
-      const combined = offered.get("unknown") || new Set();
-      for (const size of sizes || []) combined.add(size);
-      offered.set("unknown", combined);
-    }
-    if (values.length) evidence = [...new Set(values)].join(" · ");
-  }
   let missing = false;
   for (const [group, sizes] of wanted) {
     const found = offered.get(group);
@@ -181,10 +187,10 @@ export function capacityAssessment(expected, actual, technicalDetails = []) {
       continue;
     }
     if (!found) missing = true;
-    else if (![...sizes].some((size) => found.has(size))) return { conflict: true, missing: false, ...(evidence && { evidence }) };
+    else if (![...sizes].some((size) => found.has(size))) return { conflict: true, missing: false };
     else if (sizes.size !== found.size || [...sizes].some((size) => !found.has(size))) missing = true;
   }
-  return { conflict: false, missing, ...(evidence && { evidence }) };
+  return { conflict: false, missing };
 }
 
 export function variantConflict(expected, actual) {

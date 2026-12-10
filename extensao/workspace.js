@@ -27,8 +27,10 @@ let updatingCatalog = false;
 let bulkDownloading = false;
 const elements = new Map();
 const jobs = new Map();
-const searchVersion = 32;
-const galleryValidationVersion = 14;
+const searchVersion = 33;
+const revisedSkuChecks = new Set(["39781", "58387", "20440", "58532"]);
+const previousSkuChecks = new Set(["58390", "58396", "58520", ...revisedSkuChecks]);
+const galleryValidationVersion = 15;
 const statusBySku = new Map();
 let workers = 0;
 const previewCache = new Map();
@@ -540,8 +542,9 @@ async function reviewSavedPhotoCopies(items) {
 function scheduleSearches(items = state.queue, force = false, supplement = false) {
   for (const item of items) {
     if (!state.queue.includes(item) || jobs.has(item.sku) || (!item.title && catalogMatches(item).length)) continue;
-    const needsUpdate = ["58390", "58396", "58520", "20440", "58387", "58532", "39781"].includes(item.sku);
-    const previousGalleryReady = !needsUpdate && [29, 30, 31].includes(item.searchVersion) && galleryReady(item) && item.gallery.photos.length;
+    const previousChecks = item.searchVersion === 32 ? revisedSkuChecks : previousSkuChecks;
+    const previousGalleryReady = !previousChecks.has(item.sku) && [29, 30, 31, 32].includes(item.searchVersion) &&
+      galleryReady(item) && item.gallery.photos.length;
     if (!force && (previousGalleryReady || item.searchVersion === searchVersion || (!item.title && statusBySku.has(item.sku)))) continue;
     statusBySku.delete(item.sku);
     delete item.galleryAssessment;
@@ -1092,9 +1095,10 @@ for (const item of state.queue) {
   if (item.titleSource === "catalog" && !item.handle) applyCatalog(item, catalog?.products);
   const reference = productReference(item);
   const gallery = item.gallery;
-  if (gallery && gallery.validationVersion < 14 && ["58532", "39781"].includes(item.sku) && !gallery.fromShopifyCatalog) {
+  if (gallery && gallery.validationVersion < galleryValidationVersion && revisedSkuChecks.has(item.sku) && !gallery.fromShopifyCatalog) {
     gallery.variantApproved = false;
     gallery.variantPending = true;
+    queueChanged = true;
   }
   if (galleryPending(gallery) && item.selected?.length) {
     item.selected = [];

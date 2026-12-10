@@ -346,6 +346,12 @@ test("PD590 distingue capacidade de armazenamento da ficha e velocidade", () => 
   assert.equal(yes.evidence, "Capacidade: 64GB");
   assert.equal(capacityAssessment(expected, actual, ["Capacidade: 32GB"]).conflict, true);
   assert.equal(capacityAssessment(expected, actual, ["Velocidade 64 MB/s"]).missing, true);
+  assert.deepEqual(capacityAssessment(expected, actual, ["Capacidade de armazenamento: 64 GB"]),
+    { conflict: false, missing: false, evidence: "Capacidade de armazenamento: 64 GB" });
+  assert.equal(capacityAssessment(expected, actual + " 64 GB", ["Capacidade: 32 GB"]).conflict, true);
+  assert.equal(capacityAssessment(expected, actual + " 32 GB", ["Capacidade: 64 GB"]).conflict, true);
+  assert.equal(capacityAssessment(expected, actual + " 64 MB/s", ["Capacidade: 64 GB"]).conflict, false);
+  assert.equal(capacityAssessment(expected, actual + " 64 MB/s").missing, true);
 });
 
 test("Fortrek aceita MPG101 com código 77414 e rejeita código alheio", () => {
@@ -354,6 +360,10 @@ test("Fortrek aceita MPG101 com código 77414 e rejeita código alheio", () => {
     title: "Mouse Pad Fortrek Speed MPG101 Preto", explicitCodes: ["77414"], descriptions: [], photos: ["https://example.com/a.jpg"] };
   assert.equal(validateGallery(gallery, item, true).referenceConfirmed, true);
   assert.throws(() => validateGallery({ ...gallery, explicitCodes: ["77415"], descriptions: ["Acessório compatível com 77414"] }, item, true), /77415/);
+  const withBarcode = { ...item, barcode: "7898554607362" };
+  assert.equal(validateGallery({ ...gallery, barcode: withBarcode.barcode }, withBarcode, true).referenceConfirmed, true);
+  assert.throws(() => validateGallery({ ...gallery, barcode: withBarcode.barcode, explicitCodes: ["77415"] }, withBarcode, true),
+    /77414.*77415/);
 });
 
 test("PCYes usa PMGZ49C24 para identificar somente a variante preta de 49 polegadas e 240 Hz", () => {
@@ -362,6 +372,8 @@ test("PCYes usa PMGZ49C24 para identificar somente a variante preta de 49 polega
   const gallery = { url: "https://www.pcyes.com.br/monitor-gamer-pcyes-z-max-z-49-c-49-curvo-dqhd-240-hz-0-1-ms-hdmi-dp-usb-c-has-speaker-freesync-black-vulcan-pmgz-49-c-240-bv",
     source: "PCYes", title: 'Monitor PCYes 49" Z49C 240Hz Black Vulcan', explicitCodes: [], descriptions: [], photos: ["https://example.com/a.jpg"] };
   assert.equal(validateGallery(gallery, item, true).variantPending, false);
+  assert.equal(validateGallery(gallery, { ...item, description: "" }, true).variantPending, false);
+  assert.throws(() => validateGallery({ ...gallery, title: gallery.title.replace("240Hz", "120Hz") }, { ...item, description: "" }, true), /240 Hz/);
   assert.throws(() => validateGallery({ ...gallery, title: gallery.title.replace("Black Vulcan", "White Ghost") }, item, true), /preto/);
   assert.throws(() => validateGallery({ ...gallery, title: gallery.title.replace("240Hz", "120Hz") }, item, true), /240 Hz/);
 });
@@ -373,4 +385,17 @@ test("MP300G em marketplace mantém pendente a escolha de cor ausente no cadastr
   assert.equal(validateGallery(gallery, item, true).variantPending, true);
   assert.ok(validateGallery({ ...gallery, title: gallery.title.replace("Preto", "Cinza") }, item, true).variantPending);
   assert.throws(() => validateGallery(gallery, { ...item, title: item.title + " cinza" }, true), /cor/);
+});
+
+test("MP300G com duas cores permanece pendente mesmo com EAN igual até vincular as fotos à cor", () => {
+  const item = { title: "Mini Processador Black+Decker MP300G 127V preto", barcode: "7896525060345" };
+  const page = { url: "https://www.amazon.com.br/dp/B000000001", source: "Amazon",
+    barcode: item.barcode, explicitCodes: [], descriptions: [], photos: ["https://example.com/foto.jpg"] };
+  for (const colors of ["Preto ou Cinza", "Cinza ou Preto"]) {
+    const gallery = { ...page, title: "Mini Processador Black+Decker MP300G 127V " + colors };
+    assert.equal(validateGallery(gallery, item, true).variantPending, true);
+    assert.equal(validateGallery({ ...gallery, selectedVariantColor: "Preto" }, item, true).variantPending, true);
+    assert.equal(validateGallery({ ...gallery, variantPhotosBound: true, selectedVariantColor: "Preto" }, item, true).variantPending, false);
+    assert.throws(() => validateGallery({ ...gallery, variantPhotosBound: true, selectedVariantColor: "Cinza" }, item, true), /cor/i);
+  }
 });
