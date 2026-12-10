@@ -44,13 +44,15 @@
       <h2>Fila de fotos <span id="count" class="count"></span></h2>
       <div class="actions queue-actions">
         <button id="select-all" type="button" disabled>Selecionar todas as fotos</button>
-        <button id="download-marked" type="button" class="primary" disabled>Baixar fotos selecionadas</button>
         <button id="clear-queue" type="button" class="ghost danger">Excluir todos da fila</button>
       </div>
     </div>
     <div id="queue"></div>
     <p id="empty" class="empty" hidden>Adicione os SKUs do Trello para ver os produtos e suas fotos aqui.</p>
   </main>
+  <div id="download-tray" hidden>
+        <button id="download-marked" type="button" class="primary" disabled>Baixar fotos selecionadas</button>
+  </div>
   <p id="status" role="status" aria-live="polite" hidden></p>
   <dialog id="source-dialog" aria-labelledby="dialog-title">
     <header class="dialog-heading">

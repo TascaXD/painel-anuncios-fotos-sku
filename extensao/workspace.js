@@ -27,8 +27,8 @@ let updatingCatalog = false;
 let bulkDownloading = false;
 const elements = new Map();
 const jobs = new Map();
-const searchVersion = 31;
-const galleryValidationVersion = 13;
+const searchVersion = 32;
+const galleryValidationVersion = 14;
 const statusBySku = new Map();
 let workers = 0;
 const previewCache = new Map();
@@ -140,10 +140,12 @@ function renderOverview() {
   const selectAll = get("#select-all");
   selectAll.disabled = blocked || !ready.length;
   selectAll.textContent = allPhotosSelected(ready) ? "Desselecionar todas as fotos" : "Selecionar todas as fotos";
+  const products = ready.filter(item => item.selected?.length).length;
   const download = get("#download-marked");
+  get("#download-tray").hidden = !products && !bulkDownloading;
   download.disabled = blocked || !selected;
   download.textContent = bulkDownloading ? "Baixando em lote…" :
-    selected ? `Baixar fotos selecionadas (${selected})` : "Baixar fotos selecionadas";
+    selected ? `Baixar ${selected} ${selected === 1 ? "foto" : "fotos"} de ${products} ${products === 1 ? "SKU" : "SKUs"}` : "Baixar fotos selecionadas";
 }
 
 function renderQueue() {
@@ -173,7 +175,7 @@ function renderCard(item, refocus) {
   heading.append(node("p", `SKU ${item.sku}`, "sku"));
   const gallery = galleryReady(item) ? item.gallery : null;
   const hasCatalogPhotos = shopifyPhotos(item).length > 0;
-  const currentEvidence = gallery?.validationVersion === galleryValidationVersion && !gallery.confidenceUnverified;
+  const currentEvidence = gallery?.validationVersion >= 13 && !gallery.confidenceUnverified;
   const { score, evidence } = galleryConfidence(currentEvidence || gallery?.fromShopifyCatalog ? gallery : null,
     { hasCatalogPhotos, barcode: searchBarcode(item) });
   if (hasCatalogPhotos && (!gallery || gallery.fromShopifyCatalog)) {
@@ -188,6 +190,16 @@ function renderCard(item, refocus) {
   }
   if (item.galleryAssessment === "blocked" && !job) {
     heading.append(node("span", "Fonte bloqueada", "confidence-pending"));
+  }
+  if (gallery) {
+    const toggle = button("", () => {
+      if (!gallerySelectable(item) || jobs.has(item.sku) || bulkDownloading || updatingCatalog) return;
+      applyPhotoSelection(item, allPhotosSelected([item]));
+      renderOverview();
+      save().catch(error => report(error.message));
+    });
+    toggle.dataset.toggleSku = "";
+    heading.append(toggle);
   }
   description.append(heading);
   if (item.title) {
@@ -222,6 +234,16 @@ function renderCard(item, refocus) {
   const footer = node("footer", "", "card-footer");
   const actions = node("div", "", "actions");
   if (item.gallery) actions.append(external("Verificar fonte ↗", item.gallery.url, "button"));
+  if (gallerySelectable(item) && !gallery.fromShopifyCatalog && (gallery.photos.length === 1 ||
+      gallery.photoDiagnostics?.some(photo => photo.status === "Exibida") &&
+      gallery.photoDiagnostics.filter(photo => photo.status === "Exibida").every(photo => Math.max(photo.width, photo.height) < 600))) {
+    const more = button("Buscar mais ângulos", () => {
+      if (jobs.has(item.sku) || bulkDownloading || updatingCatalog) return;
+      scheduleSearches([item], true, true);
+    }, "ghost");
+    more.disabled = Boolean(job) || bulkDownloading || updatingCatalog;
+    actions.append(more);
+  }
   const replace = button(item.gallery ? "Substituir fonte" : "Escolher fonte", () => openSourceDialog(item), "ghost");
   replace.dataset.openSource = "";
   replace.disabled = Boolean(job && (job.type === "download" || job.type === "replace"));
@@ -279,6 +301,11 @@ function renderMissing(body, item) {
 function updateDownload(item) {
   const download = elements.get(item.sku)?.querySelector("[data-download]");
   if (!download) return;
+  const toggle = elements.get(item.sku)?.querySelector("[data-toggle-sku]");
+  if (toggle) {
+    toggle.textContent = allPhotosSelected([item]) ? "Desselecionar todas" : `Selecionar todas (${item.gallery.photos.length})`;
+    toggle.disabled = !gallerySelectable(item) || jobs.has(item.sku) || bulkDownloading || updatingCatalog;
+  }
   const job = jobs.get(item.sku);
   const count = item.selected?.length || 0;
   download.textContent = job?.type === "download" ? "Baixando…" : count ? `Baixar fotos (${count})` : "Baixar fotos";
@@ -350,10 +377,23 @@ function renderGallery(body, item, job, evidence) {
   const marker = node("div", "", "source-line");
   marker.append(node("span", gallery.source || "KaBuM", "source-name"));
   if (evidence.length) marker.append(node("span", evidence.join(", "), "source-match"));
+  for (const url of gallery.additionalSources || []) marker.append(external("Fonte complementar ↗", url));
   if (gallery.partNumberEvidence) marker.append(external("Ficha do distribuidor ↗", gallery.partNumberEvidence));
   if (gallery.title && gallery.title !== item.title) marker.append(node("span", gallery.title, "source-title"));
   if (item.exported) marker.append(node("span", `${item.exported} baixada(s)`, "subtle"));
-  body.append(marker);
+  if (gallery.photoDiagnostics?.length) {
+    const details = node("details", "", "photo-diagnostics");
+    const counts = gallery.photoDiagnostics;
+    details.append(node("summary", `${gallery.photos.length} fotos exibidas de ${counts.length} arquivos conferidos`));
+    const list = node("ul");
+    for (const photo of counts) {
+      const row = node("li", `${photo.status}${photo.width ? ` · ${photo.width} × ${photo.height}` : ""} · `);
+      row.append(external("Ver arquivo ↗", photo.url));
+      list.append(row);
+    }
+    details.append(list);
+    body.append(marker, details);
+  } else body.append(marker);
   if (galleryPending(gallery)) {
     body.append(node("p", "Galeria pendente. Confirme a variante para selecionar e baixar as fotos.", "subtle warning"));
     const approve = button("Confirmar variante", async () => {
@@ -407,7 +447,7 @@ function renderGallery(body, item, job, evidence) {
         tile.remove();
         return false;
       }
-      size.textContent = `${width} × ${height}${Math.max(width, height) < 600 ? " · Baixa resolução" : ""}`;
+      size.textContent = `Origem ${width} × ${height} · JPEG final 1000 × 1000${Math.max(width, height) < 600 ? " · Baixa resolução" : ""}`;
       return true;
     }
     previewCallbacks.set(image, async () => {
@@ -497,14 +537,15 @@ async function reviewSavedPhotoCopies(items) {
   }
 }
 
-function scheduleSearches(items = state.queue, force = false) {
+function scheduleSearches(items = state.queue, force = false, supplement = false) {
   for (const item of items) {
     if (!state.queue.includes(item) || jobs.has(item.sku) || (!item.title && catalogMatches(item).length)) continue;
-    const previousGalleryReady = [29, 30].includes(item.searchVersion) && galleryReady(item) && item.gallery.photos.length;
+    const needsUpdate = ["58390", "58396", "58520", "20440", "58387", "58532", "39781"].includes(item.sku);
+    const previousGalleryReady = !needsUpdate && [29, 30, 31].includes(item.searchVersion) && galleryReady(item) && item.gallery.photos.length;
     if (!force && (previousGalleryReady || item.searchVersion === searchVersion || (!item.title && statusBySku.has(item.sku)))) continue;
     statusBySku.delete(item.sku);
     delete item.galleryAssessment;
-    jobs.set(item.sku, { type: "queued" });
+    jobs.set(item.sku, { type: "queued", supplement });
     renderCard(item);
   }
   pump();
@@ -514,7 +555,7 @@ function pump() {
   while (workers < 3) {
     const item = state.queue.find((entry) => jobs.get(entry.sku)?.type === "queued");
     if (!item) break;
-    const job = { type: "search", controller: new AbortController() };
+    const job = { type: "search", controller: new AbortController(), supplement: jobs.get(item.sku)?.supplement };
     jobs.set(item.sku, job);
     workers++;
     renderCard(item);
@@ -601,7 +642,7 @@ async function searchItem(item, job) {
         if (error.sourceBlocked) blockedSources.add(candidate.url);
         alternatives.set(candidate.url, { url: candidate.url, title: error.reviewCandidate?.title || candidate.title,
           source: error.reviewCandidate?.source || candidate.source, entryReason: candidate.discovery || candidate.reason, stage: "Rejeitada", review: true,
-          reason: error.sourceBlocked ? "A loja bloqueou o carregamento. Abra o anúncio para conferir." : error.message });
+          reason: error.sourceBlocked ? `${candidate.source || "A loja"} recusou a consulta (HTTP 403). Abra o anúncio para conferir.` : error.message });
         if (error.name !== "ProductMismatchError") {
           unavailable.add(candidate.url);
         }
@@ -623,7 +664,8 @@ async function searchItem(item, job) {
       if (candidate && candidate.url !== url) alternatives.delete(candidate.url);
       const pending = !confirmation || galleryPending(confirmation) || confirmation.needsCatalogPhoto;
       alternatives.set(url, { url, title, source, reason, entryReason: candidate?.discovery || candidate?.reason,
-        stage: pending ? "Pendente" : "Confirmada", review: pending, plausible: Boolean(confirmation) });
+        stage: pending ? "Pendente" : "Confirmada", review: pending, plausible: Boolean(confirmation),
+        thumbnail: pending && confirmation?.photos[0] });
     }
     const current = (previous?.manual || item.selected?.length) && verified.find((gallery) => gallery.url === previous?.url);
     const preferred = previous?.manual && current ? { ...current, manual: true, needsCatalogPhoto: false } : current;
@@ -640,7 +682,7 @@ async function searchItem(item, job) {
   };
   const initial = await inspect([...candidates.values()]);
   let { galleries, verified, best } = initial;
-  if (!best || galleryPending(best)) {
+  if (!best || galleryPending(best) || job.supplement) {
     const extra = await discoverMoreSources(product, [...candidates.keys()], signal);
     if (extra.length) {
       const retry = await inspect(extra);
@@ -650,6 +692,22 @@ async function searchItem(item, job) {
     }
   }
   signal.throwIfAborted();
+  if (job.supplement && previous && !galleryPending(previous)) {
+    const sameProduct = verified.filter(gallery => gallery.url !== previous.url && !galleryPending(gallery) &&
+      !variantConflict(previous.title, gallery.title) && (gallery.exactBarcode || gallery.directReference));
+    const extras = await Promise.all(sameProduct.map(gallery => chooseGallery([gallery], signal)));
+    const usable = extras.filter(Boolean);
+    const photos = usable.flatMap(gallery => gallery.photos);
+    const combined = await deduplicateGallery({ ...previous, photos: [...previous.photos, ...photos],
+      additionalSources: [...new Set([...(previous.additionalSources || []), ...usable.map(gallery => gallery.url)])] }, signal);
+    signal.throwIfAborted();
+    item.candidates = [...alternatives.values()];
+    setGallery(item, combined);
+    item.searchVersion = searchVersion;
+    statusBySku.set(item.sku, combined.photos.length > previous.photos.length ? "Novos ângulos da variante adicionados." : "Nenhum novo ângulo confirmado.");
+    await save();
+    return;
+  }
   if (!best && previous && galleryReady(item) && unavailable.has(previous.url)) {
     const fallback = await chooseGallery([previous], signal, item.catalogPhotos);
     signal.throwIfAborted();
@@ -733,6 +791,13 @@ function renderAlternatives(item) {
   for (const option of candidates) {
     const row = node("div", "", option.review ? "option option-review" : "option");
     const from = node("div");
+    if (option.thumbnail) {
+      const thumbnail = node("img", "", "option-thumbnail");
+      thumbnail.src = option.thumbnail;
+      thumbnail.alt = "";
+      thumbnail.loading = "lazy";
+      from.append(thumbnail);
+    }
     from.append(external(option.title || option.url, option.url), node("p", [option.source, option.entryReason || "Busca inicial", option.stage, option.reason].filter(Boolean).join(" · "),
       option.review ? "subtle warning" : "subtle"));
     const choose = button(option.review ? "Revisar fotos" : "Usar esta fonte", () => replaceSource(item, option.url));
@@ -851,16 +916,19 @@ async function beginDownload(item, selection) {
   return { success, large };
 }
 
+function applyPhotoSelection(item, clear) {
+  item.selected = clear ? [] : [...item.gallery.photos];
+  elements.get(item.sku)?.querySelectorAll(".photo input").forEach(input => { input.checked = !clear; });
+  updateDownload(item);
+}
+
 get("#select-all").addEventListener("click", () => {
+  if (bulkDownloading || updatingCatalog) return;
   const items = readyItems();
   const clear = allPhotosSelected(items);
-  for (const item of items) {
-    item.selected = clear ? [] : [...item.gallery.photos];
-    elements.get(item.sku)?.querySelectorAll(".photo input").forEach((input) => { input.checked = !clear; });
-    updateDownload(item);
-  }
+  for (const item of items) applyPhotoSelection(item, clear);
   renderOverview();
-  save().catch((error) => report(error.message));
+  save().catch(error => report(error.message));
 });
 
 get("#download-marked").addEventListener("click", async () => {
@@ -1024,6 +1092,10 @@ for (const item of state.queue) {
   if (item.titleSource === "catalog" && !item.handle) applyCatalog(item, catalog?.products);
   const reference = productReference(item);
   const gallery = item.gallery;
+  if (gallery && gallery.validationVersion < 14 && ["58532", "39781"].includes(item.sku) && !gallery.fromShopifyCatalog) {
+    gallery.variantApproved = false;
+    gallery.variantPending = true;
+  }
   if (galleryPending(gallery) && item.selected?.length) {
     item.selected = [];
     queueChanged = true;

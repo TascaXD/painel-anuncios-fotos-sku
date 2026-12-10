@@ -127,3 +127,11 @@ dialog::backdrop { background: #17213d6b; }
   .option { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .loading::before { animation: none; } }
+
+#download-tray { position: fixed; inset: auto 0 0; z-index: 2; padding: .65rem 1rem; background: var(--surface, #fff); border-top: 1px solid var(--line); display: flex; justify-content: center; }
+#download-tray[hidden] { display: none; }
+body:has(#download-tray:not([hidden])) main { padding-bottom: 6rem; }
+body:has(#download-tray:not([hidden])) #status { bottom: 4.8rem; }
+.photo-diagnostics { margin-bottom: .6rem; font-size: .8rem; }
+.photo-diagnostics ul { max-height: 12rem; overflow: auto; }
+.option-thumbnail { float: left; width: 54px; height: 54px; object-fit: contain; margin-right: .6rem; background: #fff; }

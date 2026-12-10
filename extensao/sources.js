@@ -20,6 +20,7 @@ const sources = [
   { name: "Tropical Distribuidora", host: "tropicaldistribuidora.com.br", path: /^\/produtos\/[\w-]+\/?$/i },
   { name: "PowerA", host: "powera.com", path: /\/p\/.+/i, catalog: true },
   { name: "Creative", host: "creative.com", path: /^\/p\/speakers\/([\w-]+)\/?$/i, catalog: true },
+  { name: "ThunderX3", host: "tx3brasil.com.br", path: /^\/cadeira-[\w-]+\/?$/i, catalog: true },
   { name: "Fortrek", host: "fortrek.com.br", path: /^\/(?:(?:teclado-|gabinete-|mousepad-|mouse-pad-|mouse-|suporte-)[\w-]+|html\/produto\/\d+\/index\.html)\/?$/i, catalog: true },
   { name: "Lenovo", host: "lenovo.com", path: /\/p\/(?:[\w-]+\/)*([a-z]+\d[a-z\d]+)\/?$/i, catalog: true },
   { name: "Intelbras", host: "intelbras.com", path: /^\/(?:en\/)?([\w-]+)\/?$/i, catalog: true },
@@ -86,6 +87,9 @@ function documentedMemoryGallery(item, url) {
 }
 
 const catalogLinks = {
+  PD590: ["https://www.kabum.com.br/produto/62359/pen-drive-64gb-multi-twist-usb-2-0-preto-e-prata-pd590",
+    "https://www.gigantec.com.br/pen-drive-multilaser-twist-64gb-preto.html"],
+  "4711530962633": ["https://loja.tx3brasil.com.br/cadeira-gamer-tx3-solo-360-loft-grafite"],
   "843367105229": ["https://www.pichau.com.br/pen-drive-lexar-v40-64gb-usb-2-0-ljdv40-64gab",
     "https://inlogstore.com.br/produto/pen-drive-lexar-jump-drive-64gb-preto-ljdv40-64gab"],
   "TAQ2000": ["https://www.amazon.com.br/dp/B0FBH7YK3Y"],
@@ -286,6 +290,7 @@ function bambuSpoolReference(value) {
 
 const imageAttr = ["data-zoom-image", "data-large-image", "data-full-image", "data-large_image", "data-full", "data-original", "data-src", "src"];
 const gallerySelector = [
+  '[data-testid="product-image-gallery"]', '[data-testid="image-gallery"]',
   "#altImages", "#imageBlock", "#imageBlock_feature_div", "#imgTagWrapperId",
   "figure.zoom-image[data-desktop]",
   ".ui-pdp-gallery", ".woocommerce-product-gallery", "[data-testid*=gallery]", "[data-testid*=Gallery]",
@@ -331,9 +336,11 @@ export function identify(value, base) {
   if (source.name === "Amazon") url.pathname = "/dp/" + id.toUpperCase();
   const seller = url.searchParams.get("seller_id");
   const variant = url.searchParams.get("variant");
+  const marketplaceVariant = source.name === "Mercado Livre" ? url.searchParams.get("variation") || url.searchParams.get("variation_id") : "";
   url.search = "";
   if (seller && source.name === "Magalu") url.searchParams.set("seller_id", seller);
   if (variant) url.searchParams.set("variant", variant);
+  if (marketplaceVariant) url.searchParams.set("variation", marketplaceVariant);
   url.hash = "";
   return { url: url.href, source: source.name, priority: sources.indexOf(source), key: source.name + ":" + id.replace(/^MLB-/i, "MLB") + url.search, slug: url.pathname.replace(/[-_/]/g, " ") };
 }
@@ -576,6 +583,9 @@ function nuvemshopPhotoSize(url) {
 }
 
 export function imageIdentity(url) {
+  if (url.hostname === "static.mundomax.com.br") return url.hostname + url.pathname.replace(/^(\/produtos\/\d+)\/\d+(?=\/\d+\.)/, "$1")
+    .replace(/\.(?:webp|jpe?g|png)$/i, "");
+  if (url.hostname === "kadritecnologia.jetassets.com.br") return url.hostname + "/" + url.pathname.split("/").at(-1);
   const nuvemshopSize = nuvemshopPhotoSize(url);
   if (nuvemshopSize) return url.hostname + url.pathname.replace(nuvemshopSize[0], "");
   if (url.pathname.startsWith("/media/catalog/product/")) {
@@ -624,7 +634,7 @@ function amazonActiveImages(html) {
   }
 }
 
-function galleryImages(document, pageUrl, product) {
+function galleryImages(document, pageUrl, product, photoAlternatives) {
   const images = new Map();
   const add = (value, hint = 0) => {
     if (typeof value === "string") {
@@ -639,6 +649,10 @@ function galleryImages(document, pageUrl, product) {
     const nuvemshopSize = nuvemshopPhotoSize(url);
     const score = (nuvemshopSize ? Math.max(Number(nuvemshopSize[1]), Number(nuvemshopSize[2])) :
       Math.max(hint, imageQuality(url))) + (original ? 10000 : 0);
+    if (url.hostname === "static.mundomax.com.br" || url.hostname === "kadritecnologia.jetassets.com.br") {
+      const alternatives = photoAlternatives[group] ||= new Set();
+      alternatives.add(url.href);
+    }
     if (!images.has(group) || images.get(group).score < score) images.set(group, { url: url.href, score });
   };
   const addStructured = (image) => {
@@ -716,8 +730,43 @@ function galleryImages(document, pageUrl, product) {
       }
     }
   }
+  const source = sourceOf(new URL(pageUrl))?.name;
+  if (source === "Multi Chef") {
+    images.clear();
+    const cover = httpsUrl(document.querySelector('meta[property="og:image"]')?.content, pageUrl);
+    const prefix = cover?.hostname === "images.tcdn.com.br" && cover.pathname.match(/^(.*_\d+)_\d+_[a-f0-9]+\.(?:png|webp|jpe?g)$/i)?.[1];
+    if (prefix) {
+      const markup = document.documentElement.innerHTML.replaceAll("\\/", "/");
+      for (const candidate of markup.match(/https:\/\/images\.tcdn\.com\.br\/[^\s"'<>\\]+?\.(?:png|webp|jpe?g)/gi) || []) {
+        const url = new URL(candidate);
+        if (url.pathname.match(/^(.*_\d+)_\d+_[a-f0-9]+\.(?:png|webp|jpe?g)$/i)?.[1] === prefix) add(candidate);
+      }
+    }
+    return [...images.values()].slice(0, 24).map(image => image.url);
+  }
+  if (["Fortrek", "ThunderX3", "Kadri"].includes(source)) {
+    const markup = document.documentElement.innerHTML.replaceAll("\\/", "/").replaceAll("%2F", "/");
+    const main = [...images.values()].map(({ url }) => url);
+    const cdn = source === "Kadri" ? "kadritecnologia.jetassets.com.br" : "static.mundomax.com.br";
+    const galleryCodes = source === "Kadri"
+      ? [/\/(\d{5,})-MAIN-/i.exec(main.find(url => url.includes(cdn)) || "")?.[1]]
+      : [...main.map(url => /\/produtos\/(\d+)\//.exec(url)?.[1]), product?.sku];
+    const code = galleryCodes.find(value => /^\d{4,10}$/.test(value || ""));
+    if (code) {
+      const pattern = source === "Kadri" ? `/produto/(?:multifotos/(?:hd/)?)?${code}-(?:\\d+-)?MAIN-[a-z0-9]+\\.(?:png|webp|jpe?g)`
+        : `/produtos/${code}/(?:100|550|1000)/\\d+\\.jpg`;
+      for (const path of new Set(markup.match(new RegExp(pattern, "gi")) || [])) add(`https://${cdn}${path}`);
+    }
+  }
   if (!images.size) for (const image of document.querySelectorAll('meta[property="og:image"], link[rel="image_src"]')) {
     add(image.getAttribute("content") || image.getAttribute("href"));
+  }
+  if (["Fortrek", "ThunderX3"].includes(source)) {
+    for (const urls of Object.values(photoAlternatives)) {
+      const original = [...urls].find(url => /^https:\/\/static\.mundomax\.com\.br\/produtos\/\d+\/\d+\/\d+\.jpg$/i.test(url));
+      if (!original) continue;
+      for (const size of ["100", "1000"]) urls.add(original.replace(/(\/produtos\/\d+\/)\d+\//, `$1${size}/`));
+    }
   }
   return [...images.values()].slice(0, 24).map((image) => image.url);
 }
@@ -730,11 +779,13 @@ export function extractProductGallery(document, pageUrl) {
   const products = [...structuredProducts(document)].filter((entry) => [entry["@type"]].flat().includes("Product"));
   const productUrl = (entry) => httpsUrl(entry.url || [entry.offers].flat().find((offer) => offer?.url)?.url ||
     (typeof entry["@id"] === "string" && !entry["@id"].startsWith("#") ? entry["@id"] : undefined), pageUrl);
-  const requestedVariant = page.searchParams.get("variant");
+  const selectedVariant = url => url.searchParams.get("variant") || (store?.name === "Mercado Livre" &&
+    (url.searchParams.get("variation") || url.searchParams.get("variation_id")));
+  const requestedVariant = selectedVariant(page);
   const variantProduct = requestedVariant && products.find(entry => {
     const url = productUrl(entry);
     return url?.origin === page.origin && url.pathname.replace(/\/$/, "") === page.pathname.replace(/\/$/, "") &&
-      url.searchParams.get("variant") === requestedVariant;
+      selectedVariant(url) === requestedVariant;
   });
   const product = variantProduct || (!requestedVariant && (products.find((product) => {
     const url = productUrl(product);
@@ -747,7 +798,8 @@ export function extractProductGallery(document, pageUrl) {
   let title = variantProduct?.name || heading || product?.name || document.querySelector('meta[property="og:title"]')?.content || "";
   const kabum = store?.name === "KaBuM" && store.path.exec(page.pathname);
   const knownGallery = kabum ? extractKabumGallery(document, kabum[1]) : null;
-  let photos = knownGallery?.photos.length ? knownGallery.photos : galleryImages(document, pageUrl, product);
+  const photoAlternatives = {};
+  let photos = knownGallery?.photos.length ? knownGallery.photos : galleryImages(document, pageUrl, product, photoAlternatives);
   const samsungTablet = store?.name === "Samsung" && store.path.exec(page.pathname)?.[2]?.toUpperCase();
   const samsungPhotos = samsungTablet ? [...new Set([...document.querySelectorAll("img[data-desktop-src][alt]")]
     .filter((tag) => /^(?:front|back|l-side|r-side|l-perspective|r-perspective|dynamic|pen-front)\b/i.test(tag.alt))
@@ -819,6 +871,7 @@ export function extractProductGallery(document, pageUrl) {
   const declaredPhotoKeys = new Set(declaredPhotos.filter(Boolean).map((url) => httpsUrl(url, pageUrl)).filter(Boolean).map(imageIdentity));
   return {
     url: page.href, source: store?.name || page.hostname, title, photos, descriptions,
+    photoAlternatives: variantProduct ? {} : Object.fromEntries(Object.entries(photoAlternatives).map(([key, urls]) => [key, [...urls].slice(0, 8)])),
     variantPhotosBound: Boolean(variantProduct && photos.length),
     brand: productBrand(product) || visibleBrand ||
       (store?.name === "BringIT" || samsungPhotos.length ? store.name : ""),
@@ -908,12 +961,15 @@ export async function loadGallery(value, item, { signal, automatic = false, cros
         explicitCodes: [], descriptions: []
       }, item, automatic, crossCheck);
     }
+    if (error.sourceBlocked && sourceOf(url)?.name === "Magalu") error.message = "Magalu recusou a consulta (HTTP 403).";
     if (error instanceof TypeError) throw new Error("A página não permitiu carregar a galeria. Tente outra fonte.");
     throw error;
   }
   const gallery = extractProductGallery(response.document, response.url);
-  const requestedVariant = url.searchParams.get("variant");
-  if (requestedVariant && new URL(response.url).searchParams.get("variant") !== requestedVariant) {
+  const requestIdentity = identify(url.href);
+  const responseIdentity = identify(response.url);
+  if ((url.searchParams.has("variant") || url.searchParams.has("variation") || url.searchParams.has("variation_id")) &&
+      requestIdentity?.key && requestIdentity.key !== responseIdentity?.key) {
     gallery.url = url.href;
     gallery.variantPhotosBound = false;
   }
@@ -1036,9 +1092,24 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
   const voltageDivergence = /\b(?:110|127|220)\s*v\b/i.test(searchPhrase(item)) &&
     !bivolt && multipleVoltages && !gallery.variantPhotosBound;
   const reviewedTitle = reviewedTitleMatch(item, gallery);
-  const fortrekReference = gallery.source === "Fortrek" && sameBarcode(item.barcode, gallery.barcode) && directReference;
+  const fortrekReference = gallery.source === "Fortrek" && directReference;
+  const fortrekCatalogCode = fortrekReference && searchPhrase(item).match(/\s[-–—]\s(\d{5})\s*$/)?.[1];
+  const cabinetMonitor = expectedCode === "PMGZ49C24";
+  const black240Monitor = /\b(?:black|preto)\b/i.test(gallery.title) && /\b49(?:\s*(?:["″]|pol)|\b)/.test(gallery.title) &&
+    /\b240\s*hz\b/i.test(gallery.title) && !/\b(?:white|branco|120\s*hz)\b/i.test(gallery.title);
+  const processorColor = title => {
+    const label = title.replace(/\bblack\s*(?:[+&]|and)?\s*decker\b/gi, "");
+    if (/\b(?:preto|black)\b/i.test(label)) return "preto";
+    if (/\b(?:cinza|gris|gray|grey)\b/i.test(label)) return "cinza";
+    return "";
+  };
+  const expectedProcessorColor = expectedCode === "MP300G" ? processorColor([searchPhrase(item), item.description].join(" ")) : "";
+  const offeredProcessorColor = expectedCode === "MP300G" ? processorColor(gallery.title) : "";
+  const processorNeedsColor = expectedCode === "MP300G" && ["Amazon", "Mercado Livre"].includes(gallery.source) &&
+    (!expectedProcessorColor || !offeredProcessorColor);
   const conflicts = officialPowerA || officialT60 || officialH500 || instaxGallery || samsungOfficial ? [] : conflictingModels(expected, declared, [gallery.title, ...descriptionEvidence].map(normalizeModel))
-    .filter(code => !(fortrekReference && /^\d{5}$/.test(code) && gallery.explicitCodes.includes(code)))
+    .filter(code => !(fortrekReference && gallery.explicitCodes.includes(code) &&
+      (code === fortrekCatalogCode || /^\d{5}$/.test(code) && sameBarcode(item.barcode, gallery.barcode))))
     .filter(code => !(reviewedTitle && (expectedCode === "TAQ2000" && /^TAQ2000(?:BK(?:\/00)?)?$/i.test(code) ||
       expectedCode === "MP300G" && /^MP300G-BR$/i.test(code) ||
       expectedCode === "HSC408U32F48G" && /^HSC408U32F4(?:[- ]?8G)?$/i.test(code))))
@@ -1064,7 +1135,10 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
   const cableLengthMismatch = cableLength && advertisedLength && Number(cableLength) !== Number(advertisedLength);
   const variant = documentedColor || officialT60 ? {} : checkPhotoVariant(item, gallery);
   const capacity = capacityAssessment(searchPhrase(item), gallery.title, descriptionEvidence);
-  const incompatible = categoryMismatch ? "O anúncio é de uma peça ou consumível. O Shopify descreve o produto completo." :
+  const incompatible = cabinetMonitor && !black240Monitor ? "A fonte não confirma o monitor preto de 49″ e 240 Hz." :
+    expectedProcessorColor && offeredProcessorColor && expectedProcessorColor !== offeredProcessorColor ?
+      "A cor do mini processador na fonte diverge do cadastro do Shopify." :
+    categoryMismatch ? "O anúncio é de uma peça ou consumível. O Shopify descreve o produto completo." :
     brandConflict(item, gallery) ? "A marca do anúncio diverge da marca do produto no Shopify." :
     poweraMismatch ? `Referência PowerA divergente: ${expected} no Shopify e ${listedPowerA} na fonte.` :
     differentColor && !documentedColor ? "A cor da versão PowerA na fonte diverge do título do Shopify." :
@@ -1079,7 +1153,7 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     !dualCharger && !repeatedEanCanBeSetAside && barcodeConflict(item.barcode, gallery.barcode) ? "O EAN do anúncio diverge do cadastro do Shopify." :
     filterSize && privacyFilter.test(gallery.title) && privacySize(gallery.title) && !matchingPrivacyFilter ?
       "O tamanho do filtro na fonte diverge do título do Shopify." :
-    capacity.conflict ? "A capacidade de memória ou armazenamento do anúncio diverge do cadastro do Shopify." :
+    capacity.conflict ? ["A capacidade de memória ou armazenamento do anúncio diverge do cadastro do Shopify.", capacity.evidence].filter(Boolean).join(" ") :
     !officialT60 && variantConflict(searchPhrase(item), gallery.title) ? "A medida ou capacidade do anúncio diverge do cadastro do Shopify." :
     variant.conflict || "";
   const catalogConflict = incompatible && sameBarcode(item.barcode, gallery.barcode);
@@ -1116,8 +1190,9 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
   }
   const notes = catalogWarnings(item);
   const ramDivergence = conflictingRamDetails(searchPhrase(item), [item.description, ...gallery.descriptions]);
-  const variantParam = new URL(gallery.url).searchParams.has("variant");
+  const variantParam = ["variant", "variation", "variation_id"].some(key => new URL(gallery.url).searchParams.has(key));
   const pendingReasons = [
+    processorNeedsColor && "O Shopify confirma 127 V. Confira a cor e as fotos da variante ativa na fonte.",
     ramDivergence && "Há capacidades de RAM diferentes no título e na descrição. Confira a etiqueta do módulo.",
     voltageDivergence && "A página menciona 127 V e 220 V sem vincular as fotos à variante.",
     variantParam && !gallery.variantPhotosBound && "A página não vincula as fotos à variante indicada no endereço."
@@ -1144,6 +1219,7 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     ? "Marca e título compatíveis. Confira a versão, pois o cadastro não tem EAN nem referência."
     : "Confira a referência e a variante antes de baixar.");
   if (warning) notes.push(warning);
+  if (!capacity.missing && !capacity.conflict && capacity.evidence) notes.push(`Capacidade confirmada na ficha da fonte · ${capacity.evidence}`);
   notes.push(...pendingReasons);
   const { descriptions, declaredPhotos, activeVariant, ...photoDetails } = gallery;
   const sourceReference = officialH500 ? lenovoH500.reference :

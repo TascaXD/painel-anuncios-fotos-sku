@@ -1,3 +1,4 @@
+import { imageIdentity } from "./sources.js";
 import { productBounds, replaceBlackBackdrop, whitePhotoSample } from "./photos.js";
 import { loadPhotoBitmap } from "./image-loader.js";
 
@@ -231,11 +232,25 @@ export async function chooseGallery(galleries, signal, catalogPhotos = [], { pre
     .then((photos) => photos.filter((photo) => photo?.pixels));
   const measured = await Promise.all(galleries.map(async (gallery) => {
     const photos = [];
-    for (let offset = 0; offset < gallery.photos.length; offset += 6) {
+    const diagnostics = [];
+    for (let offset = 0; offset < gallery.photos.length; offset += 3) {
       signal?.throwIfAborted();
-      const samples = await Promise.all(gallery.photos.slice(offset, offset + 6)
-        .map((url) => measurePhoto(url, signal, compareOfficial).catch(() => null)));
-      photos.push(...samples.filter((photo) => photo?.pixels));
+      const samples = await Promise.all(gallery.photos.slice(offset, offset + 3).map(async url => {
+        const urls = [...new Set([url, ...(gallery.photoAlternatives?.[imageIdentity(new URL(url))] || [])])];
+        const measured = await Promise.all(urls.map(value => measurePhoto(value, signal, compareOfficial).catch(() => null)));
+        const best = measured.filter(sample => sample?.pixels).sort((a, b) =>
+          Number(b.whiteBackdrop) - Number(a.whiteBackdrop) || Number(b.convertible) - Number(a.convertible) ||
+          b.width * b.height - a.width * a.height)[0];
+        for (const [index, value] of urls.entries()) {
+          const sample = measured[index];
+          diagnostics.push({ url: value, width: sample?.width, height: sample?.height,
+            status: !sample ? "Falha ao carregar imagem" : !sample.pixels ? "Abaixo da resolução mínima" :
+              !sample.whiteBackdrop && !sample.convertible ? "Fundo fora do padrão" :
+              sample === best ? "Melhor cópia do ângulo" : "Outra resolução do mesmo ângulo" });
+        }
+        return best;
+      }));
+      photos.push(...samples.filter(Boolean));
     }
     const white = photos.filter((photo) => photo.whiteBackdrop);
     const convertible = white.length ? [] : photos.filter((photo) => photo.convertible);
@@ -243,7 +258,7 @@ export async function chooseGallery(galleries, signal, catalogPhotos = [], { pre
     const known = await catalogSamples;
     const matchesCatalog = !gallery.identityConflict && usable.some((photo) => known.some((sample) => samePhoto(photo, sample, 8)));
     const supported = gallery.needsCatalogPhoto && usable.some((photo) => known.some((sample) => samePhoto(photo, sample)));
-    const updated = { ...gallery, photos: usable.map((photo) => photo.url), convertedBackdrop: Boolean(convertible.length),
+    const updated = { ...gallery, photoDiagnostics: diagnostics, photos: usable.map((photo) => photo.url), convertedBackdrop: Boolean(convertible.length),
       shopifyMatchSources: matchesCatalog ? [gallery.source] : [], corroboratingSources: [] };
     if (supported) {
       updated.reason = "Título compatível · foto coincide com o Shopify";
@@ -252,7 +267,11 @@ export async function chooseGallery(galleries, signal, catalogPhotos = [], { pre
   }));
   signal?.throwIfAborted();
   for (const { gallery, eligible } of measured) {
-    if (!gallery.photos.length) onUnavailable?.(gallery.url, "A fonte não forneceu fotos acessíveis com fundo branco.");
+    if (!gallery.photos.length) {
+      const failed = gallery.photoDiagnostics?.some(photo => photo.status === "Falha ao carregar imagem");
+      onUnavailable?.(gallery.url, failed ? "A página abriu, mas falhou ao carregar uma ou mais imagens da galeria." :
+        "A fonte não forneceu fotos utilizáveis com fundo branco.");
+    }
     else if (!eligible) onUnavailable?.(gallery.url, "As fotos não confirmam a variante do cadastro.");
   }
   const ranked = rankGalleries(measured.filter(({ eligible }) => eligible));
@@ -268,8 +287,13 @@ export async function chooseGallery(galleries, signal, catalogPhotos = [], { pre
       convertedBackdrop: !white.length }, signal);
   }
   const gallery = await deduplicateGallery(winner.gallery, signal);
-  const declared = new Set(gallery.officialPhotos);
-  if (!gallery.identityConflict && gallery.photos.every((url) => declared.has(url))) {
+  const declared = new Set((gallery.officialPhotos || []).map(url => imageIdentity(new URL(url))));
+  for (const photo of gallery.photoDiagnostics || []) {
+    if (gallery.photos.includes(photo.url)) photo.status = "Exibida";
+    else if (Object.hasOwn(gallery.duplicatePhotos || {}, photo.url)) photo.status = "Duplicada";
+    else if (photo.status === "Melhor cópia do ângulo") photo.status = "Fundo não selecionado";
+  }
+  if (!gallery.identityConflict && gallery.photos.every((url) => declared.has(imageIdentity(new URL(url))))) {
     gallery.officialGallerySource = gallery.source;
   } else if (compareOfficial && !gallery.identityConflict) {
     const samples = winner.photos.filter(({ url }) => gallery.photos.includes(url));

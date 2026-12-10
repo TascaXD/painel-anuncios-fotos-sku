@@ -27,25 +27,45 @@ async def main():
     variant_base = "https://loja.fortrek.com.br/mouse-qa-variantes"
     dryer = "Secador Cadence Eleva SEC565 127V"
     ram = "Memória Alltek 16GB DDR4 3200 ATK3200DDR4S/16 Notebook"
-    bitmap = Image.new("RGB", (500, 500), "white")
+    bitmap = Image.new("RGB", (550, 500), "white")
     ImageDraw.Draw(bitmap).rounded_rectangle((100, 140, 400, 360), 20, fill="#123456")
     image_file = io.BytesIO()
     bitmap.save(image_file, "PNG")
 
+    multi = "https://www.multichef.com.br/categoria-importar/mini-processador-qa"
+    active_photo = "https://images.tcdn.com.br/img/img_prod/1154305/mp300g_br_95_1_aabbcc.png"
+    other_photo = "https://images.tcdn.com.br/img/img_prod/1154305/espremedor_17_1_aabbcc.png"
+    fortrek = "https://loja.fortrek.com.br/mouse-pad-qa-77414"
+    responsive = "https://static.mundomax.com.br/produtos/77414"
+    magalu = "https://www.magazineluiza.com.br/pen-drive-qa-pd590/p/eg4g0jckk9"
     hits = []
 
     async def respond(route):
         url = route.request.url
         parsed = urlparse(url)
         headers = {"access-control-allow-origin": "*"}
-        if url == photo or url == generic:
+        if url in (photo, generic, photo + "?second=1"):
             await route.fulfill(body=image_file.getvalue(), headers=headers, content_type="image/png")
             return
         if url == blocked:
             hits.append("403")
             await route.fulfill(status=403, headers=headers)
             return
-        if url in (new, wrong, cover):
+        if url.startswith(responsive + "/"):
+            size = {"100": 2000, "550": 550, "1000": 1000}[url.split("/")[-2]]
+            resized = io.BytesIO()
+            bitmap.resize((size, size)).save(resized, "PNG")
+            await route.fulfill(body=resized.getvalue(), headers=headers, content_type="image/png")
+            return
+        if url == fortrek:
+            body = product(url, "Mouse Pad Fortrek Speed MPG101 Preto", responsive + "/550/1.jpg", sku="77414")
+        elif url == magalu:
+            body = '<main><h1>Pen Drive Multi PD590 64GB</h1><div data-testid="image-gallery">'
+            body += f'<img src="{photo}"><img src="{photo}?second=1"></div></main>'
+        elif url == multi:
+            body = product(url, "Mini Processador Black+Decker MP300G 127V", active_photo)
+            body += f'<meta property="og:image" content="{active_photo}"><div class="product-gallery"><img src="{other_photo}"></div>'
+        elif url in (new, wrong, cover):
             hits.append(url)
             title = dryer if url != wrong else dryer.replace("127V", "220V")
             body = product(url, title, generic if url == cover else photo, mpn="SEC565")
@@ -69,8 +89,9 @@ async def main():
 
     async with async_playwright() as playwright:
         with TemporaryDirectory(prefix="fotos-sku-qa-") as profile:
+            downloads = Path(profile) / "downloads"
             browser = await playwright.chromium.launch_persistent_context(
-                profile, executable_path=os.environ.get("SKU_TEST_CHROMIUM") or None,
+                profile, downloads_path=downloads, executable_path=os.environ.get("SKU_TEST_CHROMIUM") or None,
                 channel=None if os.environ.get("SKU_TEST_CHROMIUM") else "chromium",
                 ignore_default_args=["--disable-extensions", "--disable-component-extensions-with-background-pages"],
                 args=["--headless=new", f"--disable-extensions-except={root}", f"--load-extension={root}"],
@@ -87,9 +108,9 @@ async def main():
                 await page.evaluate('''async ({ ram, photo, dryer }) => {
                   const { validateGallery } = await import("./sources.js");
                   const pending = { sku: "58439", title: "Memória 16GB DDR4 3200 Alltek Notebook",
-                    vendor: "Alltek", barcode: "7908598501288", searchVersion: 31, selected: [photo] };
+                    vendor: "Alltek", barcode: "7908598501288", searchVersion: 32, selected: [photo] };
                   pending.gallery = { ...validateGallery({ url: "https://www.kabum.com.br/produto/728212", source: "KaBuM",
-                    title: ram, descriptions: ["Conteúdo: memória 8 GB DDR4"], explicitCodes: [], photos: [photo] }, pending, true),
+                    title: ram, descriptions: ["Conteúdo: memória 8 GB DDR4"], explicitCodes: [], photos: [photo, photo + "?second=1"] }, pending, true),
                     validationVersion: 13 };
                   await chrome.storage.local.set({ fotosPorSku: { queue: [
                     pending, { sku: "58437", title: dryer, vendor: "Cadence", searchVersion: 0 }
@@ -109,11 +130,26 @@ async def main():
                 assert variants[0][2].endswith("101") and variants[1][2].endswith("202")
                 assert all(variant[3] for variant in variants)
 
+                photos = await page.evaluate("""async url => {
+                  const { loadGallery } = await import("./sources.js");
+                  return (await loadGallery(url, { title: "Mini Processador Black+Decker MP300G 127V" }, { automatic: true })).photos;
+                }""", multi)
+                assert photos == [active_photo], photos
+                responsive_results = await page.evaluate("""async ({fortrek, magalu}) => {
+                  const { loadGallery } = await import("./sources.js");
+                  const { chooseGallery } = await import("./gallery-quality.js");
+                  const item = { title: "Mouse Pad Fortrek Speed MPG101 Preto - 77414", vendor: "Fortrek" };
+                  const winner = await chooseGallery([await loadGallery(fortrek, item, { automatic: true })]);
+                  const loaded = await loadGallery(magalu, { title: "Pen Drive Multi PD590 64GB" }, { automatic: true });
+                  return [winner.photos[0], winner.photoDiagnostics.map(photo => photo.width).sort((a, b) => a - b), loaded.photos.length];
+                }""", {"fortrek": fortrek, "magalu": magalu})
+                assert responsive_results[0].endswith("/100/1.jpg")
+                assert responsive_results[1:] == [[550, 1000, 2000], 2], responsive_results
                 await page.goto(base + "painel.html")
                 pending = page.locator('[data-sku="58439"]')
                 ready = page.locator('[data-sku="58437"]')
                 await expect(pending.get_by_text("Galeria pendente", exact=False)).to_be_visible()
-                await expect(pending.get_by_role("checkbox")).to_be_disabled()
+                await expect(pending.get_by_role("checkbox").first).to_be_disabled()
                 await expect(pending.locator("[data-download]")).to_be_disabled()
                 await expect(page.locator("#download-marked")).to_be_disabled()
 
@@ -123,10 +159,14 @@ async def main():
                 except AssertionError:
                     print(await ready.inner_text())
                     raise
+                await ready.get_by_role("button", name="Selecionar todas (1)").click()
+                await expect(ready.get_by_role("button", name="Desselecionar todas")).to_be_visible()
+                await ready.get_by_role("button", name="Desselecionar todas").click()
+                await expect(ready.get_by_role("checkbox")).not_to_be_checked()
                 await page.locator("#select-all").click()
                 await expect(ready.get_by_role("checkbox")).to_be_checked()
-                await expect(pending.get_by_role("checkbox")).not_to_be_checked()
-                await expect(page.locator("#download-marked")).to_have_text("Baixar fotos selecionadas (1)")
+                await expect(pending.get_by_role("checkbox").first).not_to_be_checked()
+                await expect(page.locator("#download-marked")).to_have_text("Baixar 1 foto de 1 SKU")
                 await expect(pending.locator("[data-download]")).to_be_disabled()
 
                 queue = await page.evaluate('''async () => (await chrome.storage.local.get("fotosPorSku")).fotosPorSku.queue''')
@@ -140,11 +180,36 @@ async def main():
 
                 page.once("dialog", lambda modal: modal.accept())
                 await pending.get_by_role("button", name="Confirmar variante").click()
-                await pending.get_by_role("checkbox").scroll_into_view_if_needed()
-                await expect(pending.get_by_role("checkbox")).to_be_enabled()
-                await pending.get_by_role("checkbox").check()
+                await pending.get_by_role("checkbox").first.scroll_into_view_if_needed()
+                await expect(pending.get_by_role("checkbox").first).to_be_enabled()
+                await pending.get_by_role("checkbox").first.check()
                 await expect(pending.locator("[data-download]")).to_be_enabled()
-                await expect(page.locator("#download-marked")).to_have_text("Baixar fotos selecionadas (2)")
+                await expect(page.locator("#download-marked")).to_have_text("Baixar 2 fotos de 2 SKUs")
+                await pending.get_by_role("button", name="Selecionar todas (2)").click()
+                await expect(pending.get_by_role("checkbox").nth(1)).to_be_checked()
+                await expect(page.locator("#download-marked")).to_have_text("Baixar 3 fotos de 2 SKUs")
+                await ready.scroll_into_view_if_needed()
+                await expect(page.locator("#download-tray")).to_be_in_viewport()
+                await expect(ready.locator("[data-download]")).to_be_in_viewport()
+
+                async def verify_jpegs(trigger, total, repeat=False):
+                    await expect(trigger).to_be_enabled()
+                    if repeat:
+                        await trigger.evaluate("(button) => { button.click(); button.click(); }")
+                    else:
+                        await trigger.click()
+                    for _ in range(120):
+                        complete = await page.evaluate("""async () => (await chrome.downloads.search({ state: 'complete' })).map(entry => entry.filename)""")
+                        if len(complete) >= total:
+                            break
+                        await asyncio.sleep(.2)
+                    assert len(complete) == total, complete
+                    for filename in complete:
+                        with Image.open(filename) as output:
+                            assert output.format == "JPEG" and output.size == (1000, 1000)
+
+                await verify_jpegs(ready.locator("[data-download]"), 1)
+                await verify_jpegs(page.locator("#download-marked"), 4, repeat=True)
                 print("Chromium: aprovação, descarga em lote, 403, nova fonte, variante errada, imagem genérica e URLs de variantes validados.")
             finally:
                 await browser.close()

@@ -337,3 +337,40 @@ test("a consulta pública informa HTTP 403 em vez de tratar o cadastro como ause
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 403 }));
   await assert.rejects(lookupPublicSku("58584"), /HTTP 403/);
 });
+
+test("PD590 distingue capacidade de armazenamento da ficha e velocidade", () => {
+  const expected = "PEN DRIVE 64 GB MULTILASER PD590";
+  const actual = "Pen Drive Twist PD590";
+  const yes = capacityAssessment(expected, actual, ["Capacidade: 64GB"]);
+  assert.equal(yes.missing, false);
+  assert.equal(yes.evidence, "Capacidade: 64GB");
+  assert.equal(capacityAssessment(expected, actual, ["Capacidade: 32GB"]).conflict, true);
+  assert.equal(capacityAssessment(expected, actual, ["Velocidade 64 MB/s"]).missing, true);
+});
+
+test("Fortrek aceita MPG101 com código 77414 e rejeita código alheio", () => {
+  const item = { title: "Mouse Pad Fortrek Speed MPG101 Preto - 77414", vendor: "Fortrek" };
+  const gallery = { url: "https://loja.fortrek.com.br/mouse-pad-fortrek-qa", source: "Fortrek",
+    title: "Mouse Pad Fortrek Speed MPG101 Preto", explicitCodes: ["77414"], descriptions: [], photos: ["https://example.com/a.jpg"] };
+  assert.equal(validateGallery(gallery, item, true).referenceConfirmed, true);
+  assert.throws(() => validateGallery({ ...gallery, explicitCodes: ["77415"], descriptions: ["Acessório compatível com 77414"] }, item, true), /77415/);
+});
+
+test("PCYes usa PMGZ49C24 para identificar somente a variante preta de 49 polegadas e 240 Hz", () => {
+  const item = { title: 'Monitor PCYes 49" Z49C 240Hz preto - PMGZ49C24', vendor: "PCYes",
+    description: "PCYes Black Vulcan PMGZ49C240BV" };
+  const gallery = { url: "https://www.pcyes.com.br/monitor-gamer-pcyes-z-max-z-49-c-49-curvo-dqhd-240-hz-0-1-ms-hdmi-dp-usb-c-has-speaker-freesync-black-vulcan-pmgz-49-c-240-bv",
+    source: "PCYes", title: 'Monitor PCYes 49" Z49C 240Hz Black Vulcan', explicitCodes: [], descriptions: [], photos: ["https://example.com/a.jpg"] };
+  assert.equal(validateGallery(gallery, item, true).variantPending, false);
+  assert.throws(() => validateGallery({ ...gallery, title: gallery.title.replace("Black Vulcan", "White Ghost") }, item, true), /preto/);
+  assert.throws(() => validateGallery({ ...gallery, title: gallery.title.replace("240Hz", "120Hz") }, item, true), /240 Hz/);
+});
+
+test("MP300G em marketplace mantém pendente a escolha de cor ausente no cadastro", () => {
+  const item = { title: "Mini Processador Black+Decker MP300G 127V", vendor: "Black+Decker" };
+  const gallery = { url: "https://www.amazon.com.br/dp/B000000001", source: "Amazon",
+    title: "Mini Processador Black+Decker MP300G 127V Preto", explicitCodes: [], descriptions: [], photos: ["https://example.com/preto.jpg"] };
+  assert.equal(validateGallery(gallery, item, true).variantPending, true);
+  assert.ok(validateGallery({ ...gallery, title: gallery.title.replace("Preto", "Cinza") }, item, true).variantPending);
+  assert.throws(() => validateGallery(gallery, { ...item, title: item.title + " cinza" }, true), /cor/);
+});
