@@ -41,6 +41,10 @@ async def main():
     amazon_processor = "https://www.amazon.com.br/dp/B000000001"
     hardstore = "https://hardstore.com.br/shop/products/adaptador-md9-hdmi-2-0-para-usb-3-0"
     md9_photo = "https://fotos.hardstore.com.br/24649/1280x960/1.webp"
+    old_headphones = "https://www.oderco.com.br/fone-qa-taq2000.html"
+    amazon_headphones = "https://www.amazon.com.br/dp/B0FBH7YK3Y"
+    large_photo = photo + "?large=1"
+    rear_photo = photo + "?rear=1"
     hits = []
 
     async def respond(route):
@@ -49,6 +53,16 @@ async def main():
         headers = {"access-control-allow-origin": "*"}
         if url in (photo, generic, photo + "?second=1"):
             await route.fulfill(body=image_file.getvalue(), headers=headers, content_type="image/png")
+            return
+        if url in (large_photo, rear_photo):
+            output = io.BytesIO()
+            if url == large_photo:
+                bitmap.resize((1100, 1000)).save(output, "PNG")
+            else:
+                detail = Image.new("RGB", (900, 900), "white")
+                ImageDraw.Draw(detail).ellipse((320, 100, 510, 760), fill="#bb2416")
+                detail.save(output, "PNG")
+            await route.fulfill(body=output.getvalue(), headers=headers, content_type="image/png")
             return
         if url == blocked:
             hits.append("403")
@@ -60,7 +74,11 @@ async def main():
             bitmap.resize((size, size)).save(resized, "PNG")
             await route.fulfill(body=resized.getvalue(), headers=headers, content_type="image/png")
             return
-        if url.startswith(amazon_processor):
+        if url == old_headphones:
+            body = product(url, "Fone Philips TAQ2000", photo, mpn="TAQ2000")
+        elif url == amazon_headphones:
+            body = product(url, "Fone Philips TAQ2000BK/00", [large_photo, rear_photo])
+        elif url.startswith(amazon_processor):
             color = parse_qs(parsed.query).get("variant", [""])[0]
             assets = [photo + "?angle=" + color] if color else [photo, photo + "?second=1"]
             body = product(url, "Mini Processador Black+Decker MP300G 127V Cinza ou Preto",
@@ -121,7 +139,7 @@ async def main():
                 await page.evaluate('''async ({ ram, photo, dryer }) => {
                   const { validateGallery } = await import("./sources.js");
                   const pending = { sku: "58439", title: "Memória 16GB DDR4 3200 Alltek Notebook",
-                    vendor: "Alltek", barcode: "7908598501288", searchVersion: 36, selected: [photo] };
+                    vendor: "Alltek", barcode: "7908598501288", searchVersion: 37, selected: [photo] };
                   pending.gallery = { ...validateGallery({ url: "https://www.kabum.com.br/produto/728212", source: "KaBuM",
                     title: ram, descriptions: ["Conteúdo: memória 8 GB DDR4"], explicitCodes: [], photos: [photo, photo + "?second=1"] }, pending, true),
                     validationVersion: 13 };
@@ -178,6 +196,22 @@ async def main():
                 }""", hardstore)
                 assert md9["photos"] == [md9_photo]
                 assert md9["referenceConfirmed"] and md9["unreliableBarcode"] and not md9["exactBarcode"]
+                fortrek_angles = await page.evaluate("""async () => {
+                  const { extractProductGallery } = await import("./sources.js");
+                  return [
+                    ["86955", "soundbar-wireless-gamer-fortrek-sonar-bt-preto"],
+                    ["86954", "mousepad-com-infusao-de-vidro-fortrek-quickglass-pro-preto"]
+                  ].map(([code, slug]) => {
+                    const html = '<h1>Fortrek</h1><p class="for-pdownloads">Cód.: ' + code +
+                      '</p><script>["https://static.hayapek.com.br/produtos/' + code +
+                      '/50/2.webp", "https://static.hayapek.com.br/produtos/99999/50/2.webp"]</script>';
+                    const gallery = extractProductGallery(new DOMParser().parseFromString(html, "text/html"), "https://fortrek.com.br/" + slug);
+                    return [gallery.explicitCodes, Object.values(gallery.photoAlternatives).flat()];
+                  });
+                }""")
+                for code, (codes, urls) in zip(("86955", "86954"), fortrek_angles):
+                    assert codes == [code]
+                    assert len(urls) >= 3 and all(f"/{code}/" in url for url in urls), urls
                 await page.goto(base + "painel.html")
                 pending = page.locator('[data-sku="58439"]')
                 ready = page.locator('[data-sku="58437"]')
@@ -258,6 +292,20 @@ async def main():
                 await page.locator("#overwrite").uncheck()
                 await verify_jpegs(ready.locator("[data-download]"), 5)
                 assert await page.evaluate("window.downloadOptions.at(-1)") == ["58437/58437_01.jpg", "uniquify"]
+                await page.evaluate("""async ({ oldUrl, photo }) => {
+                  const { fotosPorSku } = await chrome.storage.local.get("fotosPorSku");
+                  fotosPorSku.queue = [{ sku: "58546", title: "Fone Philips TAQ2000", vendor: "Philips",
+                    searchVersion: 29, selected: [photo], gallery: { url: oldUrl, source: "Oderço",
+                      validationVersion: 14, manual: true, variantApproved: true, title: "Fone Philips TAQ2000", photos: [photo] } }];
+                  await chrome.storage.local.set({ fotosPorSku });
+                }""", {"oldUrl": old_headphones, "photo": photo})
+                await page.reload()
+                legacy = page.locator('[data-sku="58546"]')
+                await expect(legacy.locator(".photo img")).to_have_count(2, timeout=25000)
+                await expect(legacy.locator("input:checked")).to_have_count(1)
+                saved = await page.evaluate('''async () => (await chrome.storage.local.get("fotosPorSku")).fotosPorSku.queue[0]''')
+                assert saved["gallery"]["manual"] and saved["gallery"]["variantApproved"]
+                assert saved["selected"] == [large_photo] and set(saved["gallery"]["photos"]) == {large_photo, rear_photo}
                 print("Chromium: aprovação, descarga em lote, 403, nova fonte, variante errada, imagem genérica e URLs de variantes validados.")
             finally:
                 await browser.close()

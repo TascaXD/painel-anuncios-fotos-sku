@@ -117,7 +117,8 @@ const capacityPattern = new RegExp(`\\b(?:${capacityLabel}\\b\\s*(?:de\\s+|[:=]\
 
 function capacities(text) {
   const result = new Map();
-  for (const [, prefix, first, firstUnit, second, secondUnit, suffix] of String(text || "").matchAll(capacityPattern)) {
+  const normalized = String(text || "").replace(/\b1\s*[x×]\s*(?=\d+\s*(?:GB|TB)\b)/gi, "");
+  for (const [, prefix, first, firstUnit, second, secondUnit, suffix] of normalized.matchAll(capacityPattern)) {
     const label = normalize(prefix || suffix);
     const group = !label ? "unknown" : /ram|ddr/.test(label) && !/vram|gddr/.test(label) ? "ram" :
       /vram|gddr|video/.test(label) ? "video" : "storage";
@@ -181,7 +182,9 @@ export function capacityAssessment(expected, actual, technicalDetails = []) {
   }
   let missing = false;
   for (const [group, sizes] of wanted) {
-    const found = offered.get(group);
+    const memoryModule = /^\s*mem[oó]ria\b/i.test(expected) && wanted.size === 1 && offered.size === 1 &&
+      [group, offered.keys().next().value].every(key => key === "ram" || key === "unknown");
+    const found = offered.get(group) || (memoryModule ? offered.values().next().value : undefined);
     if (group === "unknown" && (wanted.size > 1 || offered.size > 1 || sizes.size > 1 || found?.size > 1)) {
       if (!found || sizes.size !== found.size || [...sizes].some((size) => !found.has(size))) missing = true;
       continue;
@@ -243,6 +246,15 @@ export function poweraPartFamily(code) {
 
 export function productReference(item) {
   const title = searchPhrase(item);
+  const brandTitle = [item.vendor, title].join(" ");
+  if (/\bfortrek\b/i.test(brandTitle)) {
+    const model = item.title?.match(/(?:[-–—]\s*|\()(\d{5})\)?\s*$/)?.[1];
+    if (model && !references(title).length) return model;
+  }
+  if (/\bhiksemi\b/i.test(brandTitle)) {
+    const model = [title, item.description].map(text => /\b(HSC\d{3}[A-Z]\d{2}[A-Z]\d{1,2})[- ]?(\d{1,3}G)\b/i.exec(text || "")).find(Boolean);
+    if (model) return model[1].toUpperCase() + "-" + model[2].toUpperCase();
+  }
   if (/\bpower[\s-]?a\b/i.test(title)) {
     const listed = poweraPartNumber(title);
     const described = poweraPartNumber(String(item.description || "").slice(0, 115));

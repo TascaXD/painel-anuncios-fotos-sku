@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Fotos por SKU",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "description": "Encontre produtos por SKU e exporte fotos de catálogo em JPEG.",
   "permissions": ["storage", "downloads", "unlimitedStorage", "activeTab", "scripting", "contextMenus"],
   "host_permissions": [
@@ -63,6 +63,9 @@
     "https://*.vteximg.com.br/*",
     "https://*.vtexassets.com/*",
     "https://*.pcyes.com.br/*",
+    "https://*.philips.com.br/*",
+    "https://*.philips.com/*",
+    "https://static.hayapek.com.br/*",
     "https://www.oderco.com.br/*",
     "https://media.accobrands.com/*",
     "https://*.visiondistribuidor.com.br/*",

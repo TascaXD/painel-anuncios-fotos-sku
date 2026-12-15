@@ -21,7 +21,8 @@ const sources = [
   { name: "PowerA", host: "powera.com", path: /\/p\/.+/i, catalog: true },
   { name: "Creative", host: "creative.com", path: /^\/p\/speakers\/([\w-]+)\/?$/i, catalog: true },
   { name: "ThunderX3", host: "tx3brasil.com.br", path: /^\/cadeira-[\w-]+\/?$/i, catalog: true },
-  { name: "Fortrek", host: "fortrek.com.br", path: /^\/(?:(?:teclado-|gabinete-|mousepad-|mouse-pad-|mouse-|suporte-)[\w-]+|html\/produto\/\d+\/index\.html)\/?$/i, catalog: true },
+  { name: "Fortrek", host: "fortrek.com.br", path: /^\/(?:(?:teclado-|gabinete-|mousepad-|mouse-pad-|mouse-|suporte-|soundbar-)[\w-]+|html\/produto\/\d+\/index\.html)\/?$/i, catalog: true },
+  { name: "Philips", host: "philips.com.br", path: /^\/c-p\/([A-Z0-9_]+)\/[^/]+\/?$/i, catalog: true },
   { name: "Lenovo", host: "lenovo.com", path: /\/p\/(?:[\w-]+\/)*([a-z]+\d[a-z\d]+)\/?$/i, catalog: true },
   { name: "Intelbras", host: "intelbras.com", path: /^\/(?:en\/)?([\w-]+)\/?$/i, catalog: true },
   { name: "One Security", host: "lojaonesecurity.com.br", path: /^\/([\w-]+-\d+)\/?$/i },
@@ -98,6 +99,7 @@ const catalogLinks = {
   "843367105229": ["https://www.pichau.com.br/pen-drive-lexar-v40-64gb-usb-2-0-ljdv40-64gab",
     "https://inlogstore.com.br/produto/pen-drive-lexar-jump-drive-64gb-preto-ljdv40-64gab"],
   "TAQ2000": ["https://www.amazon.com.br/dp/B0FBH7YK3Y"],
+  "TAT1139BK": ["https://www.amazon.com.br/dp/B0FS268X4B", "https://www.philips.com.br/c-p/TAT1139BK_00/1000-series-fones-de-ouvido-true-wireless"],
   "PMGZ49C24": ["https://www.pcyes.com.br/monitor-gamer-pcyes-z-max-z-49-c-49-curvo-dqhd-240-hz-0-1-ms-hdmi-dp-usb-c-has-speaker-freesync-black-vulcan-pmgz-49-c-240-bv",
     "https://www.oderco.com.br/monitor-gamer-pcyes-z-max-z49c-49-curvo-dqhd-240hz-0-1ms-hdmi-dp-usb-c-has-speaker-freesync-black-vulcan-pmgz49c240bv-cp394305.html"],
   "4711474990594": ["https://www.kadri.com.br/notebook-acer-aspire-go-15-ag15-51p-53vz-153-wuxga-intel-core-5-120u-8gb-ram-25/p"],
@@ -112,12 +114,15 @@ const catalogLinks = {
   "7898554607379": ["https://loja.fortrek.com.br/mouse-pad-gamer-fortrek-speed-mpg102-350x440mm-preto"],
   "7898554607362": ["https://loja.fortrek.com.br/mouse-pad-gamer-fortrek-speed-mpg101-240x320x3mm-preto"],
   "7898554609779": ["https://loja.fortrek.com.br/mousepad-com-infusao-de-vidro-fortrek-quickglass-pro-branco"],
+  "7898554609595": ["https://fortrek.com.br/soundbar-wireless-gamer-fortrek-sonar-bt-preto"],
+  "7898554609588": ["https://fortrek.com.br/mousepad-com-infusao-de-vidro-fortrek-quickglass-pro-preto"],
   "7898554609663": ["https://loja.fortrek.com.br/mouse-wireless-com-dock-de-carregamento-magnetico-fortrek-loyal-preto"],
   "7896525060345": ["https://www.multichef.com.br/categoria-importar/mini-processador-2-velocidades-2l-300w-127v-ref-mp300g-br-black-decker"],
-  "BO193": ["https://www.eletroinfocia.com.br/case-p-tablet-cover-universal-premium-9-7-pol-bo193-multilaser"],
+  "BO193": ["https://www.kabum.com.br/produto/39573/multi-case-universal-para-tablet-ate-9-7-smart-cover-preto-bo193",
+    "https://www.eletroinfocia.com.br/case-p-tablet-cover-universal-premium-9-7-pol-bo193-multilaser"],
   "6976695091606": [hiksemiRetailPage(hiksemiRetailPhotos["6976695091606"]), "https://www.bftech.inf.br/todos/memoria-8gb-ddr4-3200mhz-hiksemi-future-rgb-preto-hsc408u32c4-8g", "https://www.kabum.com.br/produto/699118"],
   "6976695098056": [hiksemiRetailPage(hiksemiRetailPhotos["6976695098056"]), "https://www.kabum.com.br/produto/1008348"],
-  "886111609857": ["https://www.bztech.com.br/hp/cartucho-tinta-cn046ab-ciano", "https://www.kabum.com.br/produto/619824"],
+  "886111609857": ["https://www.bztech.com.br/hp/cartucho-tinta-cn046ab-ciano", "https://www.kabum.com.br/produto/64861", "https://www.kabum.com.br/produto/619824"],
   "7897072053279": ["https://www.tropicaldistribuidora.com.br/produtos/estabilizador-ragtech-1000va-side-way-20sdw-5327-115v-4-tomadas-789334223"],
   "7899298721703": ["https://grupopremium.com.br/camera-ip-wi-fi-vipw-3230-b-fc-ap-ia-4900500-intelbras/"],
   "7908347900607": ["https://www.kabum.com.br/produto/309473"],
@@ -600,7 +605,8 @@ function nuvemshopPhotoSize(url) {
 }
 
 export function imageIdentity(url) {
-  if (url.hostname === "static.mundomax.com.br") return url.hostname + url.pathname.replace(/^(\/produtos\/\d+)\/\d+(?=\/\d+\.)/, "$1")
+  if (["static.mundomax.com.br", "static.hayapek.com.br"].includes(url.hostname) &&
+    /^\/produtos\/\d+\/\d+\/\d+\./.test(url.pathname)) return "static.mundomax.com.br" + url.pathname.replace(/^(\/produtos\/\d+)\/\d+(?=\/\d+\.)/, "$1")
     .replace(/\.(?:webp|jpe?g|png)$/i, "");
   if (url.hostname === "kadritecnologia.jetassets.com.br") return url.hostname + "/" + url.pathname.split("/").at(-1);
   const nuvemshopSize = nuvemshopPhotoSize(url);
@@ -651,6 +657,11 @@ function amazonActiveImages(html) {
   }
 }
 
+function fortrekProductCode(document) {
+  return document.querySelector(".for-pdownloads")?.textContent.match(/^\s*c[oó]d\.?\s*:\s*(\d{5})\b/i)?.[1] ||
+    document.querySelector('input[name="prod_id"]')?.value;
+}
+
 function galleryImages(document, pageUrl, product, photoAlternatives) {
   const images = new Map();
   const add = (value, hint = 0) => {
@@ -666,7 +677,7 @@ function galleryImages(document, pageUrl, product, photoAlternatives) {
     const nuvemshopSize = nuvemshopPhotoSize(url);
     const score = (nuvemshopSize ? Math.max(Number(nuvemshopSize[1]), Number(nuvemshopSize[2])) :
       Math.max(hint, imageQuality(url))) + (original ? 10000 : 0);
-    if (url.hostname === "static.mundomax.com.br" || url.hostname === "kadritecnologia.jetassets.com.br") {
+    if (["static.mundomax.com.br", "static.hayapek.com.br", "kadritecnologia.jetassets.com.br"].includes(url.hostname)) {
       const alternatives = photoAlternatives[group] ||= new Set();
       alternatives.add(url.href);
     }
@@ -767,12 +778,23 @@ function galleryImages(document, pageUrl, product, photoAlternatives) {
     const cdn = source === "Kadri" ? "kadritecnologia.jetassets.com.br" : "static.mundomax.com.br";
     const galleryCodes = source === "Kadri"
       ? [/\/(\d{5,})-MAIN-/i.exec(main.find(url => url.includes(cdn)) || "")?.[1]]
-      : [...main.map(url => /\/produtos\/(\d+)\//.exec(url)?.[1]), product?.sku];
+      : [source === "Fortrek" ? fortrekProductCode(document) : "", product?.sku,
+        ...main.map(url => /\/produtos\/(\d+)\//.exec(url)?.[1])];
     const code = galleryCodes.find(value => /^\d{4,10}$/.test(value || ""));
     if (code) {
       const pattern = source === "Kadri" ? `/produto/(?:multifotos/(?:hd/)?)?${code}-(?:\\d+-)?MAIN-[a-z0-9]+\\.(?:png|webp|jpe?g)`
         : `/produtos/${code}/(?:100|550|1000)/\\d+\\.jpg`;
       for (const path of new Set(markup.match(new RegExp(pattern, "gi")) || [])) add(`https://${cdn}${path}`);
+      if (source === "Fortrek") {
+        const official = new RegExp("https://static\\.hayapek\\.com\\.br/produtos/" + code + "/\\d+/\\d+\\.webp", "gi");
+        for (const url of new Set(markup.match(official) || [])) {
+          add(url);
+          for (const size of ["550", "1000"]) {
+            add(url.replace(/^https:\/\/static\.hayapek\.com\.br\/produtos\/(\d+)\/\d+\/(\d+)\.webp$/i,
+              "https://static.mundomax.com.br/produtos/$1/" + size + "/$2.jpg"));
+          }
+        }
+      }
     }
   }
   if (!images.size) for (const image of document.querySelectorAll('meta[property="og:image"], link[rel="image_src"]')) {
@@ -817,6 +839,19 @@ export function extractProductGallery(document, pageUrl) {
   const knownGallery = kabum ? extractKabumGallery(document, kabum[1]) : null;
   const photoAlternatives = {};
   let photos = knownGallery?.photos.length ? knownGallery.photos : galleryImages(document, pageUrl, product, photoAlternatives);
+  if (store?.name === "Philips" && info) {
+    const productImages = new Set();
+    for (const overlay of document.querySelectorAll('[data-testid="gallery-image-overlay-inline"]')) {
+      const sourceImage = overlay.nextElementSibling?.querySelector("source[srcset]");
+      const url = httpsUrl(sourceImage?.getAttribute("srcset").split(",")[0]?.trim(), pageUrl);
+      if (url?.hostname !== "images.philips.com" || !url.pathname.startsWith("/is/image/philipsconsumer/")) continue;
+      productImages.add(url.origin + url.pathname + "?$png$&wid=1600&hei=1600&fit=constrain");
+    }
+    if (productImages.size) {
+      photos = [...productImages];
+      title = "Philips " + title + " " + page.pathname.split("/")[2].replace("_", "/");
+    }
+  }
   if (store?.name === "PCYes" && heading) {
     const originals = new Set();
     for (const image of document.querySelectorAll('img[class*="gallery_thumbImg"]')) {
@@ -864,7 +899,8 @@ export function extractProductGallery(document, pageUrl) {
       (document.querySelector("main") || document.body)?.textContent.match(/\bSKU\s*:?\s*((?:[A-Z]{4}\d{4}|\d{7})-\d{2}[A-Z]?)\b/i)?.[1]
     : store?.name === "BenQ" ? page.pathname.match(/\/(wdc\d+[a-z]?)\.html$/i)?.[1] : "";
   const modelValue = typeof product?.model === "object" ? product.model?.name : product?.model;
-  const declared = [modelValue, product?.mpn, ...(knownGallery?.explicitCodes || [])].filter(Boolean);
+  const declared = [modelValue, product?.mpn, ...(knownGallery?.explicitCodes || []),
+    store?.name === "Fortrek" ? fortrekProductCode(document) : ""].filter(Boolean);
   const description = document.createElement("div");
   description.innerHTML = String(product?.description || "");
   const sections = [description, ...(variantProduct ? [] : document.querySelectorAll('[itemprop="description"], #productDescription, [data-testid*="description" i], [id*="descricao" i], [id*="description" i], [id*="specification" i], #productDetails_techSpec_section_1'))];
@@ -1146,7 +1182,9 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     /\b[\w]+-(?:110|127)\b/i.test(voltageText) && /\b[\w]+-220\b/i.test(voltageText);
   const voltageDivergence = /\b(?:110|127|220)\s*v\b/i.test(searchPhrase(item)) &&
     !bivolt && multipleVoltages && !gallery.variantPhotosBound;
-  const reviewedTitle = reviewedTitleMatch(item, gallery);
+  const officialTat1139 = expectedCode === "TAT1139BK" && gallery.source === "Philips" &&
+    identify(gallery.url)?.key === "Philips:TAT1139BK_00" && /\bTAT1139BK\/00\b/i.test(gallery.title);
+  const reviewedTitle = officialTat1139 || reviewedTitleMatch(item, gallery);
   const fortrekReference = gallery.source === "Fortrek" && directReference;
   const fortrekCatalogCode = gallery.source === "Fortrek" && fortrekReferenceSuffix(item.title);
   const cabinetMonitor = expectedCode === "PMGZ49C24";
@@ -1173,12 +1211,13 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     fortrekReferenceSuffix(gallery.title)
   ].filter(code => code && code !== fortrekCatalogCode))] : [];
   const conflicts = officialPowerA || officialT60 || officialH500 || instaxGallery || samsungOfficial ? [] : conflictingModels(expected, declared, [gallery.title, ...descriptionEvidence].map(normalizeModel))
+    .filter(code => !(officialTat1139 && /^TAT1139BK\/00$/i.test(code)))
     .filter(code => !(reviewedTitle && cabinetMonitor && /^PMGZ49C240BV$/i.test(code)))
     .filter(code => !(fortrekReference && gallery.explicitCodes.includes(code) &&
       (code === fortrekCatalogCode || !fortrekCatalogCode && /^\d{5}$/.test(code) && sameBarcode(item.barcode, gallery.barcode))))
     .filter(code => !(reviewedTitle && (expectedCode === "TAQ2000" && /^TAQ2000(?:BK(?:\/00)?)?$/i.test(code) ||
       expectedCode === "MP300G" && /^MP300G-BR$/i.test(code) ||
-      expectedCode === "HSC408U32F48G" && /^HSC408U32F4(?:[- ]?8G)?$/i.test(code))))
+      expectedCode === "HSC408U32F4-8G" && /^HSC408U32F4(?:[- ]?8G)?$/i.test(code))))
     .filter(code => !voltageDivergence || !expectedCode ||
       !new RegExp(`^${expectedCode.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-(?:110|127|220)(?:V)?$`, "i").test(code))
     .filter((code) => !vinikStand || !/^(?:152839|CP152839|JT3057N)$/i.test(code))
@@ -1246,7 +1285,9 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     Boolean(item.catalogPhotos?.length);
   const reviewMatch = !expected && !searchBarcode(item) && brandMatch && comparison?.level === 1 &&
     comparison.score >= .85 && !variant.missing && (!filterSize || matchingPrivacyFilter);
-  const pendingPartNumber = crossCheck && !documentedPartNumber && distinctConflicts.length === 1 &&
+  const hpCatalogConflict = expectedCode === "CN046AB" && identify(gallery.url)?.key === "KaBuM:619824" &&
+    distinctConflicts.includes("CN046AN");
+  const pendingPartNumber = crossCheck && !documentedPartNumber && !hpCatalogConflict && distinctConflicts.length === 1 &&
     evaluateMatch(item, { ...gallery, model: expected }) ? distinctConflicts[0] : "";
   if (automatic && (incompatible || (item.catalogBarcodeConflict && !referenceConfirmed && !documentedPartNumber && !pendingPartNumber) ||
     (!documentedPartNumber && !pendingPartNumber && (!comparison || warning ||
@@ -1313,7 +1354,7 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     Boolean(gallery.source === "PowerA" ? exactPowerAVariant && activeVariant :
       officialT60 || officialH500 || (brandConfirmed && directReference && referenceConfirmed && !variantUnconfirmed));
   const result = { ...photoDetails, variantPending: Boolean(pendingReasons.length), identityConflict, brandConfirmed, directReference: directReference || dualCharger, confirmedVariant, variantUnconfirmed,
-    reviewedModel: Boolean(reviewedTitle && cabinetMonitor && black240Monitor && !identityConflict),
+    reviewedModel: Boolean(documentedReason && !identityConflict),
     reviewMatch: Boolean(reviewMatch || dualCharger || catalogTelevisionConflict),
     unreliableBarcode: Boolean(dualCharger || md9Catalog || reusedBarcode || catalogBarcodeConflict(item)),
     officialPhotos: !identityConflict && primaryVariant ? (declaredPhotos || []) : [],

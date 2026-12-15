@@ -1,11 +1,43 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { applyCatalog, assignTitle, buildCatalog, mergeCatalogs } from "./extensao/catalogo.js";
 import { loadPhotoBitmap } from "./extensao/image-loader.js";
 import { capacityAssessment, productReference } from "./extensao/matching.js";
 import { readLimitedBytes } from "./extensao/response-limits.js";
-import { identify, loadGallery, validateGallery } from "./extensao/sources.js";
+import { identify, imageIdentity, loadGallery, validateGallery } from "./extensao/sources.js";
 import { replaceBlackBackdrop } from "./extensao/photos.js";
+
+const angleCases = [
+  ["58546", "TAQ2000"], ["39781", "MP300G"], ["58384", "86955"], ["58380", "86954"],
+  ["58547", "TAT1139BK"], ["24615", "BO193"], ["58430", "HSC408U32C4-8G"],
+  ["58431", "HSC408U32F4-8G"], ["11983", "CN046AB"]
+];
+
+test("os nove cadastros da revisão fornecem a referência exata para a descoberta", () => {
+  const catalog = buildCatalog(readFileSync(new URL("./extensao/catalogo-inicial.csv", import.meta.url), "utf8"));
+  for (const [sku, model] of angleCases) {
+    assert.equal(productReference(catalog[sku][0]), model, sku);
+  }
+  assert.equal(identify("https://fortrek.com.br/soundbar-wireless-gamer-fortrek-sonar-bt-preto").source, "Fortrek");
+  assert.equal(imageIdentity(new URL("https://static.hayapek.com.br/produtos/86955/50/3.webp")),
+    imageIdentity(new URL("https://static.mundomax.com.br/produtos/86955/1000/3.jpg")));
+  assert.deepEqual(capacityAssessment("Memória Hiksemi 8GB DDR4", "Memória Hiksemi 8GB (1x8GB), DDR4"),
+    { conflict: false, missing: false });
+});
+
+test("uma galeria aprovada pela regra específica de modelo pode complementar, com proteção de variante", () => {
+  const photo = "https://example.com/foto.jpg";
+  const source = { explicitCodes: [], descriptions: [], photos: [photo] };
+  const headphones = { sku: "58546", title: "Fone Philips Bluetooth TAQ2000", vendor: "Philips" };
+  const amazon = { ...source, title: "Fone Philips TAQ2000BK/00", source: "Amazon", url: "https://www.amazon.com.br/dp/B0FBH7YK3Y" };
+  const accepted = validateGallery(amazon, headphones, true);
+  assert.equal(accepted.reviewedModel, true);
+  assert.equal(accepted.directReference, false);
+  const ink = { sku: "11983", title: "Cartucho HP 951XL ciano CN046AB", barcode: "886111609857", vendor: "HP" };
+  assert.throws(() => validateGallery({ ...source, source: "KaBuM", title: ink.title, url: "https://www.kabum.com.br/produto/619824",
+    explicitCodes: ["CN046AN"], barcode: ink.barcode }, ink, true, true), /CN046AN/);
+});
 
 function photoFixture(width = 100, height = 100) {
   const data = new Uint8ClampedArray(width * height * 4);

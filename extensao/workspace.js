@@ -33,7 +33,8 @@ let updatingCatalog = false;
 let bulkDownloading = false;
 const elements = new Map();
 const jobs = new Map();
-const searchVersion = 36;
+const searchVersion = 37;
+const angleRetests = new Set(["58546", "39781", "58384", "58380", "58547", "24615", "58430", "58431", "11983"]);
 const numericReferenceChecks = new Set(["20899", "57615"]);
 const updatedSkuChecks = new Set(["58387", "20440"]);
 const revisedSkuChecks = new Set(["39781", "58387", "20440", "58532"]);
@@ -245,9 +246,7 @@ function renderCard(item, refocus) {
   const footer = node("footer", "", "card-footer");
   const actions = node("div", "", "actions");
   if (item.gallery) actions.append(external("Verificar fonte ↗", item.gallery.url, "button"));
-  if (gallerySelectable(item) && !gallery.fromShopifyCatalog && (gallery.photos.length === 1 ||
-      gallery.photoDiagnostics?.some(photo => photo.status === "Exibida") &&
-      gallery.photoDiagnostics.filter(photo => photo.status === "Exibida").every(photo => Math.max(photo.width, photo.height) < 600))) {
+  if (gallerySelectable(item) && !gallery.fromShopifyCatalog && galleryNeedsAngles(gallery)) {
     const more = button(job?.supplement ? "Buscando ângulos…" : "Buscar mais ângulos", () => {
       if (jobs.has(item.sku) || bulkDownloading || updatingCatalog) return;
       scheduleSearches([item], true, true);
@@ -336,6 +335,11 @@ function galleryPending(gallery) {
 
 function gallerySelectable(item) {
   return galleryReady(item) && !galleryPending(item.gallery);
+}
+
+function galleryNeedsAngles(gallery) {
+  return gallery.photos.length < 2 || gallery.photoDiagnostics?.some(photo =>
+    photo.status === "Exibida" && photo.width && photo.height && Math.min(photo.width, photo.height) < 1000);
 }
 
 function shopifyPhotos(item) {
@@ -556,7 +560,10 @@ function scheduleSearches(items = state.queue, force = false, supplement = false
     const previousGalleryReady = (item.searchVersion === 35 ? item.sku !== "58532" :
       !numericReferenceChecks.has(item.sku) && !previousChecks.has(item.sku) && [29, 30, 31, 32, 33, 34].includes(item.searchVersion)) &&
       galleryReady(item) && item.gallery.photos.length;
-    if (!force && (previousGalleryReady || item.searchVersion === searchVersion || (!item.title && statusBySku.has(item.sku)))) continue;
+    const refreshAngles = galleryReady(item) && !item.gallery.fromShopifyCatalog &&
+      (angleRetests.has(item.sku) || galleryNeedsAngles(item.gallery));
+    const keepPrevious = (previousGalleryReady || item.searchVersion === 36 && galleryReady(item)) && !refreshAngles;
+    if (!force && (keepPrevious || item.searchVersion === searchVersion || (!item.title && statusBySku.has(item.sku)))) continue;
     statusBySku.delete(item.sku);
     delete item.galleryAssessment;
     jobs.set(item.sku, { type: "queued", supplement });
@@ -652,7 +659,7 @@ async function searchItem(item, job) {
         signal.throwIfAborted();
         failures.add(error.message);
         if (error.catalogConflict) catalogConflicts.add(error.message);
-        if (error.identityConflict) identityConflicts.add(error.message);
+        if (error.identityConflict) identityConflicts.add(candidate.url);
         if (error.sourceBlocked) blockedSources.add(candidate.url);
         alternatives.set(candidate.url, { url: candidate.url, title: error.reviewCandidate?.title || candidate.title,
           source: error.reviewCandidate?.source || candidate.source, entryReason: candidate.discovery || candidate.reason, stage: "Rejeitada", review: true,
@@ -696,7 +703,7 @@ async function searchItem(item, job) {
   };
   const initial = await inspect([...candidates.values()]);
   let { galleries, verified, best } = initial;
-  if (!best || galleryPending(best) || job.supplement) {
+  if (!best || galleryPending(best) || galleryNeedsAngles(best) || job.supplement) {
     const extra = await discoverMoreSources(product, [...candidates.keys()], signal);
     if (extra.length) {
       const retry = await inspect(extra);
@@ -706,19 +713,33 @@ async function searchItem(item, job) {
     }
   }
   signal.throwIfAborted();
-  if (job.supplement && previous && !galleryPending(previous)) {
+  const retainPrevious = previous && !galleryPending(previous) && !identityConflicts.has(previous.url) &&
+    (job.supplement || previous.manual || previous.variantApproved || item.selected?.length);
+  const anchor = retainPrevious ? previous : best;
+  if (anchor && !galleryPending(anchor)) {
     const sameProduct = verified.filter(gallery => !galleryPending(gallery) &&
-      !variantConflict(previous.title, gallery.title) && (gallery.exactBarcode || gallery.directReference || gallery.reviewedModel));
+      !variantConflict(anchor.title, gallery.title) &&
+      (gallery.referenceConfirmed || gallery.exactBarcode && !gallery.unreliableBarcode || gallery.reviewedModel));
     const extras = await Promise.all(sameProduct.map(gallery => chooseGallery([gallery], signal)));
     const usable = extras.filter(Boolean);
     const photos = usable.flatMap(gallery => gallery.photos);
-    const combined = await deduplicateGallery({ ...previous, photos: [...previous.photos, ...photos],
-      additionalSources: [...new Set([...(previous.additionalSources || []), ...usable.map(gallery => gallery.url)])].filter(url => url !== previous.url) }, signal);
+    const combined = await deduplicateGallery({ ...anchor, photos: [...anchor.photos, ...photos],
+      photoDiagnostics: [...new Map([...(anchor.photoDiagnostics || []), ...usable.flatMap(gallery =>
+        gallery.photoDiagnostics || [])].map(photo => [photo.url, photo])).values()],
+      additionalSources: [...new Set([...(anchor.additionalSources || []), ...usable.map(gallery => gallery.url)])].filter(url => url !== anchor.url) }, signal);
     signal.throwIfAborted();
     item.candidates = [...alternatives.values()];
     setGallery(item, combined);
     item.searchVersion = searchVersion;
-    statusBySku.set(item.sku, combined.photos.length > previous.photos.length ? "Novos ângulos da variante adicionados." : "Nenhum novo ângulo confirmado.");
+    const counts = [...alternatives.values()];
+    const reasons = [
+      blockedSources.size && "Algumas fontes bloquearam a consulta.",
+      counts.some(candidate => candidate.stage === "Pendente") && "Há variantes pendentes em Substituir fonte.",
+      combined.photoDiagnostics.some(photo => photo.status === "Fundo fora do padrão") && "Algumas imagens foram rejeitadas pelo fundo."
+    ].filter(Boolean);
+    if (job.supplement) reasons.unshift(combined.photos.length > anchor.photos.length ?
+      "Novos ângulos da variante adicionados." : "Nenhum novo ângulo confirmado.");
+    statusBySku.set(item.sku, reasons.join(" "));
     await save();
     return;
   }
