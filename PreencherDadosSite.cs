@@ -13,6 +13,7 @@ public static class PreencherDadosSite
     private const uint Command = 0x0111, Character = 0x0102;
     private const uint LeftDown = 0x0201, LeftUp = 0x0202, LeftDoubleClick = 0x0203;
     private const int DadosSiteTab = 4;
+    private const uint ControlTimeout = 30000;
     private const uint QueryLimitedProcessInformation = 0x1000;
     private const string Vendas = @"C:\Intersig\VENDAS.exe";
 
@@ -75,7 +76,7 @@ public static class PreencherDadosSite
         IntPtr result;
         string step = message == Character ? "pesquisar o SKU" :
             message == SelectTabWithFocus ? "abrir a aba do cadastro" : "selecionar o filtro";
-        if (SendMessage(window, message, new IntPtr(parameter), data, 2, 30000, out result) == IntPtr.Zero)
+        if (SendMessage(window, message, new IntPtr(parameter), data, 2, ControlTimeout, out result) == IntPtr.Zero)
             throw WindowsError("Falha ao " + step);
         return result.ToInt64();
     }
@@ -83,7 +84,7 @@ public static class PreencherDadosSite
     private static long Query(IntPtr window, uint message)
     {
         IntPtr result;
-        if (ReadMessage(window, message, IntPtr.Zero, null, 2, 500, out result) == IntPtr.Zero)
+        if (ReadMessage(window, message, IntPtr.Zero, null, 2, ControlTimeout, out result) == IntPtr.Zero)
             throw WindowsError("Falha ao consultar um controle do Vendas");
         return result.ToInt64();
     }
@@ -93,7 +94,7 @@ public static class PreencherDadosSite
         int capacity = checked((int)Query(window, GetTextLength) + 1);
         var value = new StringBuilder(capacity);
         IntPtr result;
-        if (ReadMessage(window, GetText, new IntPtr(capacity), value, 2, 500, out result) == IntPtr.Zero)
+        if (ReadMessage(window, GetText, new IntPtr(capacity), value, 2, ControlTimeout, out result) == IntPtr.Zero)
             throw WindowsError("Falha ao ler um campo do Vendas");
         return value.ToString();
     }
@@ -101,7 +102,7 @@ public static class PreencherDadosSite
     private static void Write(IntPtr window, string value)
     {
         IntPtr result;
-        if (WriteMessage(window, SetText, IntPtr.Zero, value, 2, 500, out result) == IntPtr.Zero)
+        if (WriteMessage(window, SetText, IntPtr.Zero, value, 2, ControlTimeout, out result) == IntPtr.Zero)
             throw WindowsError("Falha ao preencher um campo do Vendas");
         if (result == IntPtr.Zero)
             throw new InvalidOperationException("O Vendas recusou o preenchimento de um campo.");
@@ -184,7 +185,7 @@ public static class PreencherDadosSite
     private static int ComboItem(IntPtr combo, string text)
     {
         IntPtr result;
-        if (WriteMessage(combo, FindComboItem, new IntPtr(-1), text, 2, 500, out result) == IntPtr.Zero)
+        if (WriteMessage(combo, FindComboItem, new IntPtr(-1), text, 2, ControlTimeout, out result) == IntPtr.Zero)
             throw WindowsError("Falha ao conferir um filtro da tela Produtos");
         // O Vendas é 32 bits. CB_ERR pode chegar como 0x00000000FFFFFFFF.
         int index = unchecked((int)result.ToInt64());
@@ -289,7 +290,7 @@ public static class PreencherDadosSite
         }
 
         var product = WaitForWindow(window => ClassName(window) == "TCad_Produtos" && VendasProcess(window) == owner,
-            5, "A pesquisa não abriu um cadastro de produto.");
+            30, "A pesquisa não abriu um cadastro de produto.");
         var productControls = VisibleControls(product);
         var tabs = ProductTabs(productControls, product);
         if (Query(tabs, GetSelectedTab) != 0) Send(tabs, SelectTabWithFocus, 0, IntPtr.Zero);
