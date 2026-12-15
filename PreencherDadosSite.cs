@@ -176,26 +176,37 @@ public static class PreencherDadosSite
         throw new InvalidOperationException(error);
     }
 
-    private static long ComboItem(IntPtr combo, string text)
+    private const uint GetComboCount = 0x0146;
+
+    private static int ComboItem(IntPtr combo, string text)
     {
         IntPtr result;
         if (WriteMessage(combo, FindComboItem, new IntPtr(-1), text, 2, 500, out result) == IntPtr.Zero)
             throw WindowsError("Falha ao conferir um filtro da tela Produtos");
-        return result.ToInt64();
+        // O Vendas é 32 bits. CB_ERR pode chegar como 0x00000000FFFFFFFF.
+        int index = unchecked((int)result.ToInt64());
+        return index >= 0 && index < Query(combo, GetComboCount) ? index : -1;
     }
 
-    private static Control SearchCombo(List<Control> combos, string marker)
+    private static Control SearchCombo(List<Control> combos, params string[] options)
     {
-        var matches = combos.Where(item => ComboItem(item.Handle, marker) >= 0).ToList();
-        if (matches.Count != 1) throw new InvalidOperationException("Não reconheci os filtros da tela Produtos.");
+        var matches = combos.Where(item => options.Any(option => ComboItem(item.Handle, option) >= 0)).ToList();
+        if (matches.Count != 1)
+            throw new InvalidOperationException(string.Format(
+                "Produtos — filtro {0}. Encontrei {1} listas compatíveis entre {2} listas visíveis.",
+                options[0], matches.Count, combos.Count));
         return matches[0];
     }
 
-    private static void SelectFilter(Control combo, string option)
+    private static void SelectFilter(Control combo, params string[] options)
     {
-        int index = checked((int)ComboItem(combo.Handle, option));
+        string option = options[0];
+        int index = options.Select(text => ComboItem(combo.Handle, text))
+            .Where(value => value >= 0).DefaultIfEmpty(-1).First();
         if (index < 0) throw new InvalidOperationException("Filtro indisponível: " + option);
         if (Query(combo.Handle, GetComboSelection) == index) return;
+        if (!IsWindowEnabled(combo.Handle))
+            throw new InvalidOperationException("O Vendas desabilitou o filtro " + option);
         if (Send(combo.Handle, SetComboSelection, index, IntPtr.Zero) != index)
             throw new InvalidOperationException("O Vendas recusou o filtro " + option);
         int selectionChanged = (1 << 16) | (GetDlgCtrlID(combo.Handle) & 0xffff);
@@ -221,17 +232,19 @@ public static class PreencherDadosSite
         }, 12, "Abra a tela Produtos do Vendas e traga a janela para a frente.");
 
         var controls = VisibleControls(products);
-        var combos = controls.Where(item => item.Type == "TComboBox" && IsWindowEnabled(item.Handle)).ToList();
-        var by = SearchCombo(combos, "(TODOS OS CAMPOS)");
-        var mode = SearchCombo(combos, "CONTENDO...");
+        var combos = controls.Where(item => item.Type == "TComboBox" || item.Type == "ComboBox").ToList();
+        string[] codeOptions = { "CÓDIGO", "CODIGO" };
+        string[] exactOptions = { "IGUAL A...", "IGUAL A", "IGUAL A…" };
+        var by = SearchCombo(combos, codeOptions);
         var searches = controls.Where(item => item.Type == "TEdit" && item.Parent == by.Parent &&
             item.Bounds.Left >= by.Bounds.Right && Math.Abs(item.Bounds.Top - by.Bounds.Top) <= 8 &&
             IsWindowEnabled(item.Handle)).ToList();
         if (searches.Count != 1) throw new InvalidOperationException("Não reconheci o campo Texto para pesquisa.");
         var search = searches[0];
 
-        SelectFilter(by, "CÓDIGO");
-        SelectFilter(mode, "IGUAL A...");
+        SelectFilter(by, codeOptions);
+        var mode = SearchCombo(combos, exactOptions);
+        SelectFilter(mode, exactOptions);
         Write(search.Handle, sku);
         if (Read(search.Handle) != sku || GetForegroundWindow() != main)
             throw new InvalidOperationException("A pesquisa não ficou no SKU solicitado.");
