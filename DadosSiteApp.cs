@@ -12,14 +12,14 @@ internal static class DadosSiteApp
     [STAThread]
     public static int Main(string[] args)
     {
-        bool verify = args.Length == 4 && args[1] == "--verificar";
+        bool verify = (args.Length == 3 || args.Length == 4) && args[1] == "--verificar";
         try
         {
             if (args.Length != 1 && !verify) throw new ArgumentException("Informe a pasta do Painel.");
             string source = Path.GetFullPath(args[0]);
             if (verify)
             {
-                string[] verifiedFields = Load(source, args[2], args[3]);
+                string[] verifiedFields = Load(source, args[2], args.Length == 4 ? args[3] : null);
                 Console.WriteLine("SKU {0}: quatro campos validados, título com {1} caracteres.", args[2], verifiedFields[0].Length);
                 return 0;
             }
@@ -27,18 +27,7 @@ internal static class DadosSiteApp
             Application.EnableVisualStyles();
             string sku = Interaction.InputBox("Digite o SKU que o app deve pesquisar na tela Produtos.", "Preenchedor Dados SITE");
             if (sku.Length == 0) return 0;
-            string group;
-            using (var picker = new OpenFileDialog())
-            {
-                picker.Title = "Selecione o grupo do SKU no Painel de anúncios";
-                picker.Filter = "TXT do grupo (grupo-*.txt)|grupo-*.txt";
-                string lots = Path.Combine(source, "Lotes de anúncios");
-                picker.InitialDirectory = Directory.Exists(lots) ? lots : source;
-                if (picker.ShowDialog() != DialogResult.OK) return 0;
-                group = picker.FileName;
-            }
-
-            string[] fields = Load(source, sku, group);
+            string[] fields = Load(source, sku, null);
             string message = "SKU " + sku + "\n" + fields[0] +
                 "\n\nO app vai pesquisar o SKU e preencher a aba Dados SITE para conferência." +
                 "\nAo clicar em OK, volte à tela Produtos em até 12 segundos.";
@@ -59,13 +48,19 @@ internal static class DadosSiteApp
 
     private static string[] Load(string folder, string sku, string group)
     {
-        if (!Regex.IsMatch(sku, @"\A[0-9]+\z") || !File.Exists(group))
-            throw new ArgumentException("Informe um SKU numérico e um TXT de grupo existente.");
+        if (!Regex.IsMatch(sku, @"\A[0-9]+\z"))
+            throw new ArgumentException("Informe um SKU numérico.");
         string script = Path.Combine(folder, "painel-dados-site.cjs");
+        string arguments = "\"" + script + "\" " + sku;
+        if (group != null)
+        {
+            if (!File.Exists(group)) throw new ArgumentException("O grupo informado não existe.");
+            arguments = "\"" + script + "\" \"" + Path.GetFullPath(group) + "\" " + sku;
+        }
         using (var parser = Process.Start(new ProcessStartInfo
         {
             FileName = "node.exe",
-            Arguments = "\"" + script + "\" \"" + Path.GetFullPath(group) + "\" " + sku,
+            Arguments = arguments,
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
