@@ -1,9 +1,9 @@
-import { imageIdentity } from "./sources.js";
+import { documentedPhotoOriginal, imageIdentity } from "./sources.js";
 import { productBounds, replaceBlackBackdrop, whitePhotoSample } from "./photos.js";
 import { loadPhotoBitmap } from "./image-loader.js";
 
 export const minimumPhotoSize = 150;
-export const photoDeduplicationVersion = 3;
+export const photoDeduplicationVersion = 4;
 
 export function galleryConfidence(gallery, { hasCatalogPhotos = false, barcode = "" } = {}) {
   if (gallery?.fromShopifyCatalog || (!gallery?.photos?.length && hasCatalogPhotos)) {
@@ -177,14 +177,27 @@ function finishDeduplication(gallery, photos, duplicates) {
 
 export async function deduplicateGallery(gallery, signal) {
   const urls = [...new Set(gallery.photos)];
-  if (urls.length < 2) return finishDeduplication(gallery, urls, new Map());
+  const documentedOriginals = new Map(gallery.identityConflict ? [] :
+    urls.map(url => [url, documentedPhotoOriginal(url)]).filter(([, original]) => original));
+  if (urls.length < 2 && !documentedOriginals.size) return finishDeduplication(gallery, urls, new Map());
+  const fingerprints = new Map();
+  const fingerprintFor = (url) => {
+    if (!fingerprints.has(url)) fingerprints.set(url, photoFingerprint(url, signal).catch(() => null));
+    return fingerprints.get(url);
+  };
   const images = [];
   for (let offset = 0; offset < urls.length; offset += 3) {
     signal?.throwIfAborted();
     const batch = urls.slice(offset, offset + 3);
-    const keys = await Promise.all(batch.map((url) => photoFingerprint(url, signal).catch(() => null)));
+    const resolved = await Promise.all(batch.map(async (input, index) => {
+      const original = documentedOriginals.get(input);
+      const fingerprint = original && await fingerprintFor(original);
+      if (fingerprint) return { input, url: original, index: offset + index, fingerprint };
+      signal?.throwIfAborted();
+      return { input, url: input, index: offset + index, fingerprint: await fingerprintFor(input) };
+    }));
     signal?.throwIfAborted();
-    for (const [index, url] of batch.entries()) images.push({ url, index: offset + index, fingerprint: keys[index] });
+    images.push(...resolved);
   }
   const area = ({ fingerprint }) => fingerprint?.aligned.area || 0;
   const isPng = ({ fingerprint }) => Number(fingerprint?.format === "image/png");
@@ -195,16 +208,23 @@ export async function deduplicateGallery(gallery, signal) {
   const groups = [];
   const duplicates = new Map();
   for (const image of images) {
-    const group = groups.find((entry) => samePhotoVersion(entry.fingerprint, image.fingerprint, allowMousepadTopView));
+    const original = documentedOriginals.get(image.input);
+    const group = groups.find((entry) => entry.url === image.url ||
+      (original && entry.fingerprint && documentedOriginals.get(entry.input) === original) ||
+      samePhotoVersion(entry.fingerprint, image.fingerprint, allowMousepadTopView));
     if (group) {
       group.index = Math.min(group.index, image.index);
-      duplicates.set(image.url, group.url);
+      if (image.input !== group.url) duplicates.set(image.input, group.url);
     } else {
       groups.push(image);
+      if (image.input !== image.url) duplicates.set(image.input, image.url);
     }
   }
   groups.sort((a, b) => a.index - b.index);
-  return finishDeduplication(gallery, groups.map(({ url }) => url), duplicates);
+  const originalsShown = groups.filter(({ input, url }) => input !== url)
+    .map(({ url, fingerprint }) => ({ url, width: fingerprint.width, height: fingerprint.height }));
+  return finishDeduplication({ ...gallery, photoDiagnostics: [...(gallery.photoDiagnostics || []), ...originalsShown] },
+    groups.map(({ url }) => url), duplicates);
 }
 
 async function measurePhoto(url, signal, compareOfficial = false) {

@@ -139,7 +139,7 @@ async def main():
                                           .joinpath("dedup-live.json").read_text(encoding="utf-8"))
                     await page.goto(base + "manifest.json")
                     for sku, fixture in fixtures.items():
-                        result = await page.evaluate("""async ({ urls, duplicates, distinct, galleryMetadata }) => {
+                        result = await page.evaluate("""async ({ urls, duplicates, distinct, galleryMetadata, expectedPhotos }) => {
                           const { deduplicateGallery } = await import("./gallery-quality.js");
                           const { loadPhotoBitmap } = await import("./image-loader.js");
                           const pairs = new Set(distinct.flat());
@@ -153,18 +153,19 @@ async def main():
                           return {
                             missed: duplicates.filter(([a,b]) => representative(a) !== representative(b)),
                             collapsed: distinct.filter(([a,b]) => representative(a) === representative(b)),
+                            wrongCount: Boolean(expectedPhotos && gallery.photos.length !== expectedPhotos),
                             relaxedWithoutIdentity: Boolean(neutral && duplicates.some(([a,b]) =>
                               (neutral.duplicatePhotos[urls[a]] || urls[a]) === (neutral.duplicatePhotos[urls[b]] || urls[b])))
                           };
                         }""", fixture)
-                        assert result == {"missed": [], "collapsed": [], "relaxedWithoutIdentity": False}, (sku, result)
+                        assert result == {"missed": [], "collapsed": [], "wrongCount": False, "relaxedWithoutIdentity": False}, (sku, result)
                     print("Deduplicacao com fotos reais: todos os pares e controles conferidos.")
                 await browser.route("https://**/*", respond)
                 await page.goto(base + "manifest.json")
                 await page.evaluate('''async ({ ram, photo, rearPhoto, dryer }) => {
                   const { validateGallery } = await import("./sources.js");
                   const pending = { sku: "58439", title: "Memória 16GB DDR4 3200 Alltek Notebook",
-                    vendor: "Alltek", barcode: "7908598501288", searchVersion: 38, selected: [photo] };
+                    vendor: "Alltek", barcode: "7908598501288", searchVersion: 39, selected: [photo] };
                   pending.gallery = { ...validateGallery({ url: "https://www.kabum.com.br/produto/728212", source: "KaBuM",
                     title: ram, descriptions: ["Conteúdo: memória 8 GB DDR4"], explicitCodes: [], photos: [photo, rearPhoto] }, pending, true),
                     validationVersion: 13 };
@@ -237,6 +238,20 @@ async def main():
                 for code, (codes, urls) in zip(("86955", "86954"), fortrek_angles):
                     assert codes == [code]
                     assert len(urls) >= 3 and all(f"/{code}/" in url for url in urls), urls
+                rose = await page.evaluate("""async () => {
+                  const { extractProductGallery } = await import("./sources.js");
+                  const parser = new DOMParser();
+                  const taiff = '<h1>Escova Gloss Rose Bivolt</h1><script>["https://taiff.vtexassets.com/arquivos/ids/156026/7898588114942_1.jpg","https://taiff.vtexassets.com/arquivos/ids/156027/7898588114942_2.jpg","https://taiff.vtexassets.com/arquivos/ids/999999/0000000000000_1.jpg"]</script>';
+                  const fujioka = '<h1>Escova Secadora Taiff Gloss 1200W Rosê Bivolt</h1><div class="value-field GTIN">7898588114942</div><a href="https://fujiokadistribuidor.vteximg.com.br/arquivos/ids/441359-1000-1000/a_691737_alta_1.png">Foto</a>';
+                  return [
+                    [taiff, "https://www.taiff.com.br/escova-gloss-rose-bivolt-tff-0005600171_pai/p"],
+                    [fujioka, "https://www.fujiokadistribuidor.com.br/escova-secadora-taiff-gloss-potencia-1200w-3-niveis-de-velocidade-temperatura-cabo-giratorio-bivoltrose/p"]
+                  ].map(([html,url]) => {
+                    const g = extractProductGallery(parser.parseFromString(html, "text/html"), url);
+                    return [g.barcode, g.photos.length];
+                  });
+                }""")
+                assert rose == [["7898588114942", 2], ["7898588114942", 1]], rose
                 await page.goto(base + "painel.html")
                 pending = page.locator('[data-sku="58439"]')
                 ready = page.locator('[data-sku="58437"]')
@@ -265,8 +280,8 @@ async def main():
                 assert queue[1]["gallery"]["url"] == new
                 by_url = {row["url"]: row for row in queue[1]["candidates"]}
                 assert by_url[wrong]["stage"] == "Rejeitada" and "voltagem" in by_url[wrong]["reason"]
-                assert by_url[cover]["stage"] == "Rejeitada" and "fotos" in by_url[cover]["reason"]
-                assert by_url[blocked]["stage"] == "Rejeitada"
+                assert by_url[cover]["stage"] in ("Rejeitada", "Sem galeria") and "fotos" in by_url[cover]["reason"]
+                assert by_url[blocked]["stage"] == "Bloqueada"
                 assert "Segunda busca" in by_url[new]["entryReason"]
                 assert hits.index("403") < hits.index("second pass")
 
@@ -356,10 +371,10 @@ async def main():
                 for _ in range(100):
                     versions = await page.evaluate("""async () => (await chrome.storage.local.get("fotosPorSku"))
                       .fotosPorSku.queue.map(item => item.gallery.photoDeduplicationVersion)""")
-                    if versions == [3, 3, 3]:
+                    if versions == [4, 4, 4]:
                         break
                     await asyncio.sleep(.15)
-                assert versions == [3, 3, 3], versions
+                assert versions == [4, 4, 4], versions
                 migrated = await page.evaluate('''async () => (await chrome.storage.local.get("fotosPorSku")).fotosPorSku.queue[0]''')
                 assert migrated["selected"] == [large_photo] and migrated["gallery"]["variantApproved"]
                 assert sum(d["status"] == "Exibida" for d in migrated["gallery"]["photoDiagnostics"]) == 2

@@ -5,8 +5,29 @@ import { applyCatalog, assignTitle, buildCatalog, mergeCatalogs } from "./extens
 import { loadPhotoBitmap } from "./extensao/image-loader.js";
 import { capacityAssessment, productReference } from "./extensao/matching.js";
 import { readLimitedBytes } from "./extensao/response-limits.js";
-import { identify, imageIdentity, loadGallery, validateGallery } from "./extensao/sources.js";
+import { documentedPhotoOriginal, identify, imageIdentity, loadGallery, validateGallery } from "./extensao/sources.js";
 import { replaceBlackBackdrop } from "./extensao/photos.js";
+
+test("58533 associa as cópias documentadas ao mesmo ângulo, sem confundir vistas distintas", () => {
+  const front = documentedPhotoOriginal("https://www.oderco.com.br/media/catalog/product/cache/74c1057f7991b4edb2bc7bdaa94de933/3/4/340615-17737360561791010.png");
+  const center = documentedPhotoOriginal("https://media.pichau.com.br/media/catalog/product/w/c/wcdly240bv1.jpg");
+  assert.match(front, /produtos\/340615\//);
+  assert.equal(documentedPhotoOriginal("https://media.pichau.com.br/media/catalog/product/w/c/wcdly240bv3.jpg"), front);
+  assert.equal(documentedPhotoOriginal("https://images.kabum.com.br/produtos/fotos/sync_mirakl/1069764/xlarge/Water-Cooler-PCyes-Duley_1795822413.jpg"), center);
+  assert.notEqual(front, center);
+  assert.equal(documentedPhotoOriginal("https://media.pichau.com.br/media/catalog/product/w/c/wcdly360bv3.jpg"), "");
+  assert.equal(documentedPhotoOriginal("https://example.com/media/catalog/product/340615-17737360561791010.png"), "");
+});
+
+test("58436 aceita a Amazon Rosé documentada e rejeita a Gloss Blue", () => {
+  const item = { sku: "58436", title: "Escova Secadora Taiff Gloss Rose Bivolt", vendor: "Taiff",
+    barcode: "7898588114942" };
+  const source = { url: "https://www.amazon.com.br/dp/B0FHM8YGGR", source: "Amazon",
+    title: "Escova Sec Taiff Bivolt Gloss Rose", explicitCodes: [], descriptions: [], photos: ["https://example.com/foto.jpg"] };
+  assert.equal(validateGallery(source, item, true).reviewedModel, true);
+  assert.throws(() => validateGallery({ ...source, url: "https://www.amazon.com.br/dp/B0FBKHKV17",
+    title: "Escova Secadora Taiff Gloss Blue 1200W Bivolt Chaveado" }, item, true), /outra cor/);
+});
 
 test("58175 usa a referência da descrição e rejeita G512 X98, versões pretas e família sem variante", () => {
   const item = { sku: "58175", vendor: "LOGITECH", barcode: "097855209078",

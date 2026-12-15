@@ -1,7 +1,7 @@
 import { lookupPublicSku } from "./syma-catalog.js";
 import { applyCatalog, assignTitle, buildCatalog, mergeCatalogs } from "./catalogo.js";
 import { includesReference, isVinikHub, poweraPartFamily, poweraPartNumber, productReference, sameBarcode, searchBarcode, searchPhrase, variantConflict } from "./matching.js";
-import { catalogWarnings, confirmPartNumbers, extractProductGallery, findSources, discoverMoreSources, identify, imageIdentity, loadGallery, validateGallery } from "./sources.js";
+import { catalogWarnings, confirmPartNumbers, extractProductGallery, findSources, discoverMoreSources, identify, imageIdentity, loadGallery, taiffGlossOtherColor, validateGallery } from "./sources.js";
 import { chooseGallery, deduplicateGallery, galleryConfidence, minimumPhotoSize, photoDeduplicationVersion } from "./gallery-quality.js";
 import { downloadPhoto, photoPreview, toJpeg } from "./photos.js";
 import { kabumPhotoKey } from "./kabum.js";
@@ -34,8 +34,9 @@ let bulkDownloading = false;
 const elements = new Map();
 const jobs = new Map();
 const photoReviews = new Set();
-const searchVersion = 38;
+const searchVersion = 39;
 const angleRetests = new Set(["58546", "39781", "58384", "58380", "58547", "24615", "58430", "58431", "11983"]);
+const incompleteGalleryRetests = new Set(["58430", "58431", "58436"]);
 const numericReferenceChecks = new Set(["20899", "57615"]);
 const updatedSkuChecks = new Set(["58387", "20440"]);
 const revisedSkuChecks = new Set(["39781", "58387", "20440", "58532"]);
@@ -573,9 +574,11 @@ function scheduleSearches(items = state.queue, force = false, supplement = false
       galleryReady(item) && item.gallery.photos.length;
     const refreshAngles = galleryReady(item) && !item.gallery.fromShopifyCatalog &&
       (angleRetests.has(item.sku) || galleryNeedsAngles(item.gallery));
-    const keepPrevious = item.searchVersion === 37 || (previousGalleryReady ||
+    const keepPrevious = [37, 38].includes(item.searchVersion) || (previousGalleryReady ||
       item.searchVersion === 36 && galleryReady(item)) && !refreshAngles;
-    if (!force && (keepPrevious || item.searchVersion === searchVersion || (!item.title && statusBySku.has(item.sku)))) continue;
+    const refreshIncomplete = incompleteGalleryRetests.has(item.sku) && item.searchVersion !== searchVersion &&
+      (!galleryReady(item) || item.gallery.photos.length < 2);
+    if (!force && ((keepPrevious && !refreshIncomplete) || item.searchVersion === searchVersion || (!item.title && statusBySku.has(item.sku)))) continue;
     statusBySku.delete(item.sku);
     delete item.galleryAssessment;
     jobs.set(item.sku, { type: "queued", supplement });
@@ -675,7 +678,8 @@ async function searchItem(item, job) {
         if (error.identityConflict) identityConflicts.add(candidate.url);
         if (error.sourceBlocked) blockedSources.add(candidate.url);
         alternatives.set(candidate.url, { url: candidate.url, title: error.reviewCandidate?.title || candidate.title,
-          source: error.reviewCandidate?.source || candidate.source, entryReason: candidate.discovery || candidate.reason, stage: "Rejeitada", review: true,
+          source: error.reviewCandidate?.source || candidate.source, entryReason: candidate.discovery || candidate.reason,
+          stage: error.sourceBlocked ? "Bloqueada" : error.message === "Não encontrei fotos de produto nesta página." ? "Sem galeria" : "Rejeitada", review: true,
           reason: error.sourceBlocked ? `${candidate.source || "A loja"} recusou a consulta (HTTP 403). Abra o anúncio para conferir.` : error.message });
         if (error.name !== "ProductMismatchError") {
           unavailable.add(candidate.url);
@@ -736,7 +740,9 @@ async function searchItem(item, job) {
     const extras = await Promise.all(sameProduct.map(gallery => chooseGallery([gallery], signal)));
     const usable = extras.filter(Boolean);
     const photos = usable.flatMap(gallery => gallery.photos);
-    const combined = await deduplicateGallery({ ...anchor, photos: [...anchor.photos, ...photos],
+    const refreshedAnchor = usable.find(gallery => gallery.url === anchor.url);
+    const combined = await deduplicateGallery({ ...anchor, ...refreshedAnchor, manual: anchor.manual, variantApproved: anchor.variantApproved,
+      photos: [...anchor.photos, ...photos],
       photoDiagnostics: [...new Map([...(anchor.photoDiagnostics || []), ...usable.flatMap(gallery =>
         gallery.photoDiagnostics || [])].map(photo => [photo.url, photo])).values()],
       additionalSources: [...new Set([...(anchor.additionalSources || []), ...usable.map(gallery => gallery.url)])].filter(url => url !== anchor.url) }, signal);
@@ -831,7 +837,8 @@ function renderAlternatives(item) {
     alternatives.append(node("p", ["Fonte atual", current.source, current.entryReason || "Busca inicial",
       stage, current.reason].filter(Boolean).join(" · "), "subtle"));
   }
-  const otherSources = (item.candidates || []).filter((option) => option.url !== item.gallery?.url);
+  const otherSources = (item.candidates || []).filter(option => option.url !== item.gallery?.url &&
+    !taiffGlossOtherColor(item, option.title));
   const candidates = [
     ...otherSources.filter((option) => !option.review),
     ...otherSources.filter((option) => option.review).sort((a, b) => Number(Boolean(b.plausible)) - Number(Boolean(a.plausible)))
@@ -848,9 +855,13 @@ function renderAlternatives(item) {
     }
     from.append(external(option.title || option.url, option.url), node("p", [option.source, option.entryReason || "Busca inicial", option.stage, option.reason].filter(Boolean).join(" · "),
       option.review ? "subtle warning" : "subtle"));
-    const choose = button(option.review ? "Revisar fotos" : "Usar esta fonte", () => replaceSource(item, option.url));
-    choose.disabled = job?.type === "replace";
-    row.append(from, choose);
+    row.append(from);
+    if (!["Bloqueada", "Sem galeria"].includes(option.stage) &&
+        !/HTTP 403|Não encontrei fotos de produto/i.test(option.reason || "")) {
+      const choose = button(option.review ? "Revisar fotos" : "Usar esta fonte", () => replaceSource(item, option.url));
+      choose.disabled = job?.type === "replace";
+      row.append(choose);
+    }
     alternatives.append(row);
   }
   if (!candidates.length) alternatives.append(node("p", job?.type === "search" || job?.type === "queued" ? "Procurando alternativas…" : "Nenhum anúncio encontrado para revisar.", "subtle"));

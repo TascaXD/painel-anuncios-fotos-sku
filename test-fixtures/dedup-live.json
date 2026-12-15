@@ -1,4 +1,51 @@
 {
+  "58533": {
+    "duplicates": [
+      [
+        1,
+        7
+      ],
+      [
+        3,
+        8
+      ],
+      [
+        5,
+        9
+      ],
+      [
+        4,
+        10
+      ]
+    ],
+    "distinct": [
+      [
+        7,
+        8
+      ],
+      [
+        8,
+        9
+      ],
+      [
+        9,
+        10
+      ]
+    ],
+    "expectedPhotos": 6,
+    "urls": {
+      "1": "https://www.oderco.com.br/media/catalog/product/cache/74c1057f7991b4edb2bc7bdaa94de933/3/4/340615-17737360561791010.png",
+      "2": "https://www.oderco.com.br/media/catalog/product/cache/74c1057f7991b4edb2bc7bdaa94de933/3/4/340615_2-17737360585744799.png",
+      "3": "https://www.oderco.com.br/media/catalog/product/cache/74c1057f7991b4edb2bc7bdaa94de933/3/4/340615_3-17737360610183248.png",
+      "4": "https://www.oderco.com.br/media/catalog/product/cache/74c1057f7991b4edb2bc7bdaa94de933/3/4/340615_4-17737360634577302.png",
+      "5": "https://www.oderco.com.br/media/catalog/product/cache/74c1057f7991b4edb2bc7bdaa94de933/3/4/340615_5-17737360658268662.png",
+      "6": "https://www.oderco.com.br/media/catalog/product/cache/74c1057f7991b4edb2bc7bdaa94de933/3/4/340615_6-17737360683135733.png",
+      "7": "https://media.pichau.com.br/media/catalog/product/w/c/wcdly240bv3.jpg",
+      "8": "https://media.pichau.com.br/media/catalog/product/w/c/wcdly240bv1.jpg",
+      "9": "https://media.pichau.com.br/media/catalog/product/w/c/wcdly240bv5.jpg",
+      "10": "https://media.pichau.com.br/media/catalog/product/w/c/wcdly240bv.jpg"
+    }
+  },
   "58387": {
     "duplicates": [
       [

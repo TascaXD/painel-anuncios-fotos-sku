@@ -107,7 +107,9 @@ const catalogLinks = {
   "4711474990594": ["https://www.kadri.com.br/notebook-acer-aspire-go-15-ag15-51p-53vz-153-wuxga-intel-core-5-120u-8gb-ram-25/p"],
   "7908598501288": ["https://www.kabum.com.br/produto/728212"],
   "7898762151275": ["https://www.kabum.com.br/produto/1061512/fan-kalkan-strix-unibody-360mm-argb-pwm-preto"],
-  "7898588114942": ["https://www.taiff.com.br/escova-gloss-rose-bivolt-tff-0005600171_pai/p"],
+  "7898588114942": ["https://www.taiff.com.br/escova-gloss-rose-bivolt-tff-0005600171_pai/p",
+    "https://www.amazon.com.br/dp/B0FHM8YGGR",
+    "https://www.fujiokadistribuidor.com.br/escova-secadora-taiff-gloss-potencia-1200w-3-niveis-de-velocidade-temperatura-cabo-giratorio-bivoltrose/p"],
   "7898742841219": ["https://www.divacosmeticos.com.br/secador-de-cabelos-cadence-eleva-565-127v"],
   "7908598500663": ["https://maxxitech.com.br/produto/ssd-alltek-2-5-sata-iii-6-gbs-atkssds-512gb/"],
   "7898554609908": ["https://loja.fortrek.com.br/gabinete-gamer-fortrek-prysm-angular-otx-aquario-branco"],
@@ -232,6 +234,41 @@ function reviewedTitleMatch(item, gallery) {
   return reviewedTitles[key].every(pattern => pattern.test(gallery.title));
 }
 
+const taiffGlossRoseEan = "7898588114942";
+const taiffGlossRoseTitle = (title) => [/\bescova\b/i, /\bgloss\b/i, /\bros[eéê](?![\p{L}\p{N}])/iu,
+  /\bbivolt\b/i].every(pattern => pattern.test(title));
+
+export function taiffGlossOtherColor(item, title) {
+  return sameBarcode(item.barcode, taiffGlossRoseEan) && /\b(?:azul|blue|pret[ao]|black|branc[ao]|white)\b/i.test(title || "");
+}
+
+async function fujiokaGlossRoseGallery(item, url, signal) {
+  if (!sameBarcode(item.barcode, taiffGlossRoseEan) ||
+      identify(url)?.key !== identify(catalogLinks[taiffGlossRoseEan][2]).key) return null;
+  const timeout = AbortSignal.timeout(5000);
+  const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  try {
+    const endpoint = new URL("/api/catalog_system/pub/products/search", url);
+    endpoint.searchParams.set("fq", "alternateIds_Ean:" + taiffGlossRoseEan);
+    const response = await fetch(endpoint, { credentials: "omit", signal: deadline });
+    if (!response.ok) return null;
+    const bytes = await readLimitedBytes(response, pageByteLimit, "Catálogo Fujioka", deadline);
+    const products = JSON.parse(new TextDecoder().decode(bytes));
+    const product = products.find(entry => identify(entry.link)?.key === identify(url).key && taiffGlossRoseTitle(entry.productName || ""));
+    const photos = (product?.items || []).filter(entry => sameBarcode(entry.ean, taiffGlossRoseEan))
+      .flatMap(entry => (entry.images || []).map(image => httpsUrl(image.imageUrl)))
+      .filter(image => image?.hostname === "fujiokadistribuidor.vteximg.com.br" &&
+        /^\/arquivos\/ids\/\d+\/a_691737_alta_\d+\.png$/i.test(image.pathname))
+      .map(image => image.href);
+    if (!photos.length) return null;
+    return { url, source: "Fujioka Distribuidor", title: product.productName, barcode: taiffGlossRoseEan, brand: "Taiff",
+      photos: [...new Set(photos)], descriptions: [], explicitCodes: [] };
+  } catch {
+    signal?.throwIfAborted();
+    return null;
+  }
+}
+
 const creativeT60 = { barcode: "5390660194795", reference: "51MF1705AA001", url: "https://us.creative.com/p/speakers/creative-t60" };
 const manufacturerNames = new Set(["PowerA", "Creative", "Fortrek", "Lenovo", "Intelbras", "Tramontina", "DeepCool", "Gigabyte", "Samsung", "BenQ"]);
 const lenovoH500 = { barcode: "0193268735224", reference: "GXD0T69864" };
@@ -327,6 +364,7 @@ const documentedDuley = {
   reference: "WCDLY240BV",
   partNumber: "ZT07-ARGB-240B",
   evidence: "https://www.oderco.com.br/water-cooler-pcyes-duley-240mm-black-vulcan-argb-240mm-wcdly240bv-cp340615.html",
+  manufacturerPage: "https://www.pcyes.com.br/water-cooler-duley-240mm-argb-display-285w",
   pages: [
     "https://www.kabum.com.br/produto/1069764/water-cooler-pcyes-duley-240mm-black-vulcan-argb-240mm-com-display-tdp-285w-wcdly240bv",
     "https://www.pichau.com.br/water-cooler-pcyes-duley-argb-240mm-com-display-preto-wcdly240bv"
@@ -334,6 +372,30 @@ const documentedDuley = {
   pichauPhotos: ["3", "2", "1", "4", "5", ""].map((suffix) =>
     `https://media.pichau.com.br/media/catalog/product/w/c/wcdly240bv${suffix}.jpg`)
 };
+
+const duleyPhotoViews = [
+  ["340615-17737360561791010.png", "3", "1795822412", "3D453E9A454E3542E0630300A8C0FE0E"],
+  ["340615_2-17737360585744799.png", "2", "1795822414", "4D2905A560FB5D97E0630300A8C096F3"],
+  ["340615_3-17737360610183248.png", "1", "1795822413", "4D2905A560FC5D97E0630300A8C096F3"],
+  ["340615_4-17737360634577302.png", "", "1795822415", "4D2905A560FD5D97E0630300A8C096F3"],
+  ["340615_5-17737360658268662.png", "5", "1795822416", "4D2905A560FE5D97E0630300A8C096F3"],
+  ["340615_6-17737360683135733.png", "4", "", "4D2905A560FF5D97E0630300A8C096F3"]
+];
+const duleyPhotoPath = "/api/pcyes/image/cdn.oderco.com.br/produtos/340615/";
+
+export function documentedPhotoOriginal(value) {
+  const url = httpsUrl(value);
+  if (!url) return "";
+  const file = url.pathname.split("/").at(-1);
+  const view = duleyPhotoViews.find(([oderco, pichau, kabum, official]) =>
+    url.hostname === "www.oderco.com.br" && url.pathname.startsWith("/media/catalog/product/") && file === oderco ||
+    url.hostname === "media.pichau.com.br" && url.pathname.endsWith("/w/c/wcdly240bv" + pichau + ".jpg") ||
+    url.hostname === "images.kabum.com.br" && url.pathname.startsWith("/produtos/fotos/sync_mirakl/1069764/") &&
+      kabum && file.endsWith("_" + kabum + ".jpg") ||
+    url.hostname === "www.pcyes.com.br" && (url.pathname === duleyPhotoPath + official ||
+      url.pathname === "/_next/image" && url.searchParams.get("url") === duleyPhotoPath + official));
+  return view ? "https://www.pcyes.com.br" + duleyPhotoPath + view[3] : "";
+}
 
 function httpsUrl(value, base) {
   try {
@@ -572,7 +634,7 @@ export async function findSources(item, signal) {
     perSource.set(candidate.source, count + 1);
   }
   const documented = model?.toUpperCase() === documentedDuley.reference
-    ? documentedDuley.pages.map((url) => ({ ...identify(url), title, reason: "Referência na ficha do distribuidor" }))
+    ? [...documentedDuley.pages, documentedDuley.manufacturerPage].map((url) => ({ ...identify(url), title, reason: "Referência na ficha do distribuidor" }))
     : [];
   const catalogCandidates = catalogPages.map((url) => ({ ...identify(url), title, documentedSource: true, reason: "Referência em loja especializada" }));
   const faxCandidates = faxCompatibility ? discovered.filter((candidate) =>
@@ -841,6 +903,26 @@ export function extractProductGallery(document, pageUrl) {
   const knownGallery = kabum ? extractKabumGallery(document, kabum[1]) : null;
   const photoAlternatives = {};
   let photos = knownGallery?.photos.length ? knownGallery.photos : galleryImages(document, pageUrl, product, photoAlternatives);
+  const officialTaiffGlossRose = store?.name === "Taiff" && taiffGlossRoseTitle(title);
+  const taiffPhotosByUrl = new Map();
+  if (officialTaiffGlossRose) {
+    const markup = document.documentElement.innerHTML.replaceAll("\\/", "/").replaceAll("&amp;", "&");
+    for (const url of markup.match(/https:\/\/taiff\.vtexassets\.com\/arquivos\/ids\/\d+\/7898588114942_\d+\.jpg(?:\?v=\d+)?/gi) || []) {
+      taiffPhotosByUrl.set(new URL(url).pathname, url);
+    }
+    if (taiffPhotosByUrl.size) photos = [...taiffPhotosByUrl.values()];
+  }
+  if (store?.name === "Fujioka Distribuidor" && taiffGlossRoseTitle(title) &&
+      document.querySelector(".value-field.GTIN")?.textContent.trim() === taiffGlossRoseEan) {
+    const markup = document.documentElement.innerHTML.replaceAll("\\/", "/");
+    for (const url of markup.match(/https:\/\/fujiokadistribuidor\.vteximg\.com\.br\/arquivos\/ids\/\d+-1000-1000\/a_691737_alta_\d+\.png/gi) || []) {
+      taiffPhotosByUrl.set(new URL(url).pathname, url);
+    }
+    if (taiffPhotosByUrl.size) photos = [...taiffPhotosByUrl.values()];
+  }
+  if (info?.key === "Amazon:B0FHM8YGGR" && taiffGlossRoseTitle(title)) {
+    photos = photos.filter(url => !new URL(url).pathname.includes("/41dr3H2Qf1L."));
+  }
   if (store?.name === "Philips" && info) {
     const productImages = new Set();
     for (const overlay of document.querySelectorAll('[data-testid="gallery-image-overlay-inline"]')) {
@@ -953,7 +1035,8 @@ export function extractProductGallery(document, pageUrl) {
     brand: productBrand(product) || visibleBrand ||
       (store?.name === "BringIT" || samsungPhotos.length ? store.name : ""),
     activeVariant, declaredPhotos: photos.filter((url) => declaredPhotoKeys.has(imageIdentity(new URL(url)))),
-    model: visibleModel || productModel(product), barcode: productBarcode(product) || (visibleBarcodes.length === 1 ? visibleBarcodes[0] : ""),
+    model: visibleModel || productModel(product), barcode: taiffPhotosByUrl.size ? taiffGlossRoseEan :
+      productBarcode(product) || (visibleBarcodes.length === 1 ? visibleBarcodes[0] : ""),
     explicitCodes: declared.flatMap((value) => {
       const code = String(value).trim();
       return /^\d{4,10}$/.test(code) || (/^[\w]+(?:[./-][\w]+)*$/.test(code) && references(code).length)
@@ -1043,6 +1126,14 @@ export async function loadGallery(value, item, { signal, automatic = false, cros
     throw error;
   }
   const gallery = extractProductGallery(response.document, response.url);
+  const documentedMemory = documentedMemoryGallery(item, response.url);
+  if (documentedMemory && gallery.photos.length && includesReference(gallery.title, documentedMemory.model) &&
+      /\b(?:pret[oa]|branc[oa])\b/i.test(gallery.title) &&
+      !checkPhotoVariant({ title: documentedMemory.title }, gallery).conflict) {
+    const photos = new Map();
+    for (const photo of [...documentedMemory.photos, ...gallery.photos]) photos.set(imageIdentity(new URL(photo)), photo);
+    gallery.photos = [...photos.values()];
+  }
   const requestIdentity = identify(url.href);
   const responseIdentity = identify(response.url);
   if ((url.searchParams.has("variant") || url.searchParams.has("variation") || url.searchParams.has("variation_id")) &&
@@ -1052,8 +1143,9 @@ export async function loadGallery(value, item, { signal, automatic = false, cros
     gallery.selectedVariantColor = "";
   }
   if (!gallery.photos.length) {
-    const memory = documentedMemoryGallery(item, url.href);
-    if (memory && response.url === url.href) return validateGallery(memory, item, automatic, crossCheck);
+    if (documentedMemory) return validateGallery(documentedMemory, item, automatic, crossCheck);
+    const fujioka = await fujiokaGlossRoseGallery(item, url.href, signal);
+    if (fujioka) return validateGallery(fujioka, item, automatic, crossCheck);
   }
   return validateGallery(gallery, item, automatic, crossCheck);
 }
@@ -1195,7 +1287,11 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     !bivolt && multipleVoltages && !gallery.variantPhotosBound;
   const officialTat1139 = expectedCode === "TAT1139BK" && gallery.source === "Philips" &&
     identify(gallery.url)?.key === "Philips:TAT1139BK_00" && /\bTAT1139BK\/00\b/i.test(gallery.title);
-  const reviewedTitle = officialTat1139 || reviewedTitleMatch(item, gallery);
+  const officialDuley = expectedCode === documentedDuley.reference && gallery.source === "PCYes" &&
+    identify(gallery.url)?.key === identify(documentedDuley.manufacturerPage).key &&
+    /\bduley\b.*\b240\s*mm\b.*\bblack vulcan\b/i.test(gallery.title) &&
+    gallery.photos.every(url => documentedPhotoOriginal(url));
+  const reviewedTitle = officialTat1139 || officialDuley || reviewedTitleMatch(item, gallery);
   const fortrekReference = gallery.source === "Fortrek" && directReference;
   const fortrekCatalogCode = gallery.source === "Fortrek" && fortrekReferenceSuffix(item.title);
   const cabinetMonitor = expectedCode === "PMGZ49C24";
@@ -1222,6 +1318,7 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     fortrekReferenceSuffix(gallery.title)
   ].filter(code => code && code !== fortrekCatalogCode))] : [];
   const conflicts = officialPowerA || officialT60 || officialH500 || instaxGallery || samsungOfficial ? [] : conflictingModels(expected, declared, [gallery.title, ...descriptionEvidence].map(normalizeModel))
+    .filter(code => !(officialDuley && /^WCDLY240$/i.test(code)))
     .filter(code => !(whiteG512Confirmed && /^G512$/i.test(code)))
     .filter(code => !(officialTat1139 && /^TAT1139BK\/00$/i.test(code)))
     .filter(code => !(reviewedTitle && cabinetMonitor && /^PMGZ49C240BV$/i.test(code)))
@@ -1253,6 +1350,7 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
   const variant = documentedColor || officialT60 ? {} : checkPhotoVariant(item, gallery);
   const capacity = capacityAssessment(searchPhrase(item), gallery.title, descriptionEvidence);
   const incompatible = whiteG512Catalog && !whiteG512Confirmed ? "A fonte precisa confirmar o Logitech G512 X75 branco, referência 920-013948." :
+    taiffGlossOtherColor(item, gallery.title) ? "O anúncio é de outra cor da Taiff Gloss." :
     cabinetMonitor && !black240Monitor ? "A fonte não confirma o monitor preto de 49″ e 240 Hz." :
     md9Catalog && !md9ModelConfirmed ? "A fonte não confirma o conversor MD9 9462 USB 3.0 para HDMI." :
     elginCatalog && !elginModelConfirmed ? "A fonte não confirma a bateria alcalina Elgin 9 V 82158 avulsa." :
