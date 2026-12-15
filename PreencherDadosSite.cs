@@ -381,27 +381,33 @@ public static class PreencherDadosSite
             .SequenceEqual(values.Select(Normalize));
     }
 
-    internal static bool IsDatePrompt(string title, string question)
+    internal static bool IsSavePrompt(string title, string question)
     {
         string normalized = System.Text.RegularExpressions.Regex.Replace(question.Trim(), @"\s+", " ");
+        if (title == "Prosseguir?")
+            return string.Equals(normalized,
+                "Já existe um Produto cadastrado com este(a) Referência. Deseja prosseguir com a Gravação?",
+                StringComparison.OrdinalIgnoreCase);
         return title == "Data de recadastro" && string.Equals(normalized,
             "Deseja atualizar a Data de Recadastro deste Produto com a Data Atual?", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool ConfirmDate(IntPtr window, uint owner)
+    private static void ConfirmSavePrompt(IntPtr window, uint owner, HashSet<string> confirmed)
     {
         uint process;
         GetWindowThreadProcessId(window, out process);
-        if (process != owner || ClassName(window) != "#32770" || Caption(window) != "Data de recadastro")
-            return false;
+        if (process != owner || ClassName(window) != "#32770") return;
+        string title = Caption(window);
+        if (confirmed.Contains(title)) return;
         var controls = VisibleControls(window);
         var text = controls.Where(item => item.Type == "Static")
             .Select(item => Read(item.Handle)).Where(value => !string.IsNullOrWhiteSpace(value));
-        if (!IsDatePrompt(Caption(window), string.Join(" ", text))) return false;
+        if (!IsSavePrompt(title, string.Join(" ", text))) return;
         var yes = controls.SingleOrDefault(item => item.Type == "Button" && GetDlgCtrlID(item.Handle) == 6 &&
             Read(item.Handle).Replace("&", "") == "Sim" && IsWindowEnabled(item.Handle));
-        if (yes == null || GetForegroundWindow() != window) return false;
-        return PostMessage(yes.Handle, 0x00F5, IntPtr.Zero, IntPtr.Zero);
+        if (yes != null && GetForegroundWindow() == window &&
+            PostMessage(yes.Handle, 0x00F5, IntPtr.Zero, IntPtr.Zero))
+            confirmed.Add(title);
     }
 
     private static void Finish(Form form, bool save)
@@ -411,11 +417,11 @@ public static class PreencherDadosSite
         RequireForm(form);
         // Atalhos dos botões &Gravar e &Cancelar de TCad_Produtos.
         System.Windows.Forms.SendKeys.SendWait(save ? "%g" : "%c");
-        bool confirmed = false;
+        var confirmed = new HashSet<string>();
         WaitForWindow(window =>
         {
-            if (save && !confirmed && window != form.Window && window != productsWindow)
-                confirmed = ConfirmDate(window, owner);
+            if (save && window != form.Window && window != productsWindow)
+                ConfirmSavePrompt(window, owner, confirmed);
             return window == productsWindow && !IsWindowVisible(form.Window) &&
                 Caption(window).EndsWith("[Produtos]", StringComparison.OrdinalIgnoreCase) &&
                 VendasProcess(window) == owner;
