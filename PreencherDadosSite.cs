@@ -384,6 +384,15 @@ public static class PreencherDadosSite
     internal static bool IsSavePrompt(string title, string question)
     {
         string normalized = System.Text.RegularExpressions.Regex.Replace(question.Trim(), @"\s+", " ");
+        if (title == "GTIN inválido")
+        {
+            string questionText = normalized.Replace("\"", "").Replace("'", "").Replace(")e deve", ") e deve");
+            return string.Equals(questionText,
+                "Campo GTIN - Cód. barras inválido! Este código é exigido pela Receita (NT 2021.003) e deve seguir um dos seguintes padrões: " +
+                "- GTIN-8 (Código de barras numérico EAN-8); - GTIN-12 (Código de barras numérico UPC-A); " +
+                "- GTIN-13 (Código de barras numérico EAN-13); - GTIN-14 (Código de barras numérico ITF-14). Tem certeza em continuar?",
+                StringComparison.OrdinalIgnoreCase);
+        }
         if (title == "Prosseguir?")
             return string.Equals(normalized,
                 "Já existe um Produto cadastrado com este(a) Referência. Deseja prosseguir com a Gravação?",
