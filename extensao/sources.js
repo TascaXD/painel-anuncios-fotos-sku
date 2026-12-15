@@ -98,7 +98,8 @@ const catalogLinks = {
   "843367105229": ["https://www.pichau.com.br/pen-drive-lexar-v40-64gb-usb-2-0-ljdv40-64gab",
     "https://inlogstore.com.br/produto/pen-drive-lexar-jump-drive-64gb-preto-ljdv40-64gab"],
   "TAQ2000": ["https://www.amazon.com.br/dp/B0FBH7YK3Y"],
-  "PMGZ49C24": ["https://www.pcyes.com.br/monitor-gamer-pcyes-z-max-z-49-c-49-curvo-dqhd-240-hz-0-1-ms-hdmi-dp-usb-c-has-speaker-freesync-black-vulcan-pmgz-49-c-240-bv"],
+  "PMGZ49C24": ["https://www.pcyes.com.br/monitor-gamer-pcyes-z-max-z-49-c-49-curvo-dqhd-240-hz-0-1-ms-hdmi-dp-usb-c-has-speaker-freesync-black-vulcan-pmgz-49-c-240-bv",
+    "https://www.oderco.com.br/monitor-gamer-pcyes-z-max-z49c-49-curvo-dqhd-240hz-0-1ms-hdmi-dp-usb-c-has-speaker-freesync-black-vulcan-pmgz49c240bv-cp394305.html"],
   "4711474990594": ["https://www.kadri.com.br/notebook-acer-aspire-go-15-ag15-51p-53vz-153-wuxga-intel-core-5-120u-8gb-ram-25/p"],
   "7908598501288": ["https://www.kabum.com.br/produto/728212"],
   "7898762151275": ["https://www.kabum.com.br/produto/1061512/fan-kalkan-strix-unibody-360mm-argb-pwm-preto"],
@@ -816,6 +817,17 @@ export function extractProductGallery(document, pageUrl) {
   const knownGallery = kabum ? extractKabumGallery(document, kabum[1]) : null;
   const photoAlternatives = {};
   let photos = knownGallery?.photos.length ? knownGallery.photos : galleryImages(document, pageUrl, product, photoAlternatives);
+  if (store?.name === "PCYes" && heading) {
+    const originals = new Set();
+    for (const image of document.querySelectorAll('img[class*="gallery_thumbImg"]')) {
+      if (image.alt.replace(/\s+\d+$/, "").trim() !== heading) continue;
+      const path = httpsUrl(image.getAttribute("src"), pageUrl)?.searchParams.get("url");
+      if (/^\/api\/pcyes\/image\/cdn\.oderco\.com\.br\/produtos\/\d+\/[\da-f]+$/i.test(path)) {
+        originals.add(new URL(path, page.origin).href);
+      }
+    }
+    if (originals.size) photos = [...originals, ...photos];
+  }
   if (store?.name === "Hardstore") {
     const productPhotoGroup = (value) => {
       const url = httpsUrl(value, pageUrl);
@@ -1161,6 +1173,7 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     fortrekReferenceSuffix(gallery.title)
   ].filter(code => code && code !== fortrekCatalogCode))] : [];
   const conflicts = officialPowerA || officialT60 || officialH500 || instaxGallery || samsungOfficial ? [] : conflictingModels(expected, declared, [gallery.title, ...descriptionEvidence].map(normalizeModel))
+    .filter(code => !(reviewedTitle && cabinetMonitor && /^PMGZ49C240BV$/i.test(code)))
     .filter(code => !(fortrekReference && gallery.explicitCodes.includes(code) &&
       (code === fortrekCatalogCode || !fortrekCatalogCode && /^\d{5}$/.test(code) && sameBarcode(item.barcode, gallery.barcode))))
     .filter(code => !(reviewedTitle && (expectedCode === "TAQ2000" && /^TAQ2000(?:BK(?:\/00)?)?$/i.test(code) ||
@@ -1300,6 +1313,7 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     Boolean(gallery.source === "PowerA" ? exactPowerAVariant && activeVariant :
       officialT60 || officialH500 || (brandConfirmed && directReference && referenceConfirmed && !variantUnconfirmed));
   const result = { ...photoDetails, variantPending: Boolean(pendingReasons.length), identityConflict, brandConfirmed, directReference: directReference || dualCharger, confirmedVariant, variantUnconfirmed,
+    reviewedModel: Boolean(reviewedTitle && cabinetMonitor && black240Monitor && !identityConflict),
     reviewMatch: Boolean(reviewMatch || dualCharger || catalogTelevisionConflict),
     unreliableBarcode: Boolean(dualCharger || md9Catalog || reusedBarcode || catalogBarcodeConflict(item)),
     officialPhotos: !identityConflict && primaryVariant ? (declaredPhotos || []) : [],

@@ -377,10 +377,10 @@ export async function toJpeg(url, { signal } = {}) {
   }
 }
 
-export async function downloadPhoto(blob, filename) {
+export async function downloadPhoto(blob, filename, overwrite = false) {
   const url = URL.createObjectURL(blob);
   try {
-    const id = await chrome.downloads.download({ url, filename, saveAs: false, conflictAction: "uniquify" });
+    const id = await chrome.downloads.download({ url, filename, saveAs: false, conflictAction: overwrite ? "overwrite" : "uniquify" });
     await new Promise((resolve, reject) => {
       const finish = (state) => {
         if (state !== "complete" && state !== "interrupted") return;

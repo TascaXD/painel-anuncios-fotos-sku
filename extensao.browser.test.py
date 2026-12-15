@@ -121,7 +121,7 @@ async def main():
                 await page.evaluate('''async ({ ram, photo, dryer }) => {
                   const { validateGallery } = await import("./sources.js");
                   const pending = { sku: "58439", title: "Memória 16GB DDR4 3200 Alltek Notebook",
-                    vendor: "Alltek", barcode: "7908598501288", searchVersion: 35, selected: [photo] };
+                    vendor: "Alltek", barcode: "7908598501288", searchVersion: 36, selected: [photo] };
                   pending.gallery = { ...validateGallery({ url: "https://www.kabum.com.br/produto/728212", source: "KaBuM",
                     title: ram, descriptions: ["Conteúdo: memória 8 GB DDR4"], explicitCodes: [], photos: [photo, photo + "?second=1"] }, pending, true),
                     validationVersion: 13 };
@@ -242,7 +242,22 @@ async def main():
                             assert output.format == "JPEG" and output.size == (1000, 1000)
 
                 await verify_jpegs(ready.locator("[data-download]"), 1)
+                await page.locator("#overwrite").check()
+                await page.evaluate("""() => {
+                  window.downloadOptions = [];
+                  const download = chrome.downloads.download.bind(chrome.downloads);
+                  chrome.downloads.download = options => {
+                    window.downloadOptions.push([options.filename, options.conflictAction]);
+                    return download(options);
+                  };
+                }""")
                 await verify_jpegs(page.locator("#download-marked"), 4, repeat=True)
+                actions = await page.evaluate("window.downloadOptions")
+                assert len(actions) == 3 and all(action == "overwrite" for _, action in actions), actions
+                assert ["58437/58437_01.jpg", "overwrite"] in actions
+                await page.locator("#overwrite").uncheck()
+                await verify_jpegs(ready.locator("[data-download]"), 5)
+                assert await page.evaluate("window.downloadOptions.at(-1)") == ["58437/58437_01.jpg", "uniquify"]
                 print("Chromium: aprovação, descarga em lote, 403, nova fonte, variante errada, imagem genérica e URLs de variantes validados.")
             finally:
                 await browser.close()

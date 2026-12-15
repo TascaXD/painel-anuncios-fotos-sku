@@ -19,6 +19,12 @@ const catalogKey = "catalogoShopify";
 const initialCatalogKey = "catalogoInicialComDescricoes";
 const stored = await chrome.storage.local.get([stateKey, catalogKey, initialCatalogKey]);
 const state = stored[stateKey] || { queue: [] };
+const overwrite = get("#overwrite");
+overwrite.checked = state.overwrite === true;
+overwrite.addEventListener("change", () => {
+  state.overwrite = overwrite.checked;
+  save().catch(error => report(error.message));
+});
 let catalog = stored[catalogKey];
 let saving = Promise.resolve();
 let notice;
@@ -27,7 +33,7 @@ let updatingCatalog = false;
 let bulkDownloading = false;
 const elements = new Map();
 const jobs = new Map();
-const searchVersion = 35;
+const searchVersion = 36;
 const numericReferenceChecks = new Set(["20899", "57615"]);
 const updatedSkuChecks = new Set(["58387", "20440"]);
 const revisedSkuChecks = new Set(["39781", "58387", "20440", "58532"]);
@@ -242,7 +248,7 @@ function renderCard(item, refocus) {
   if (gallerySelectable(item) && !gallery.fromShopifyCatalog && (gallery.photos.length === 1 ||
       gallery.photoDiagnostics?.some(photo => photo.status === "Exibida") &&
       gallery.photoDiagnostics.filter(photo => photo.status === "Exibida").every(photo => Math.max(photo.width, photo.height) < 600))) {
-    const more = button("Buscar mais ângulos", () => {
+    const more = button(job?.supplement ? "Buscando ângulos…" : "Buscar mais ângulos", () => {
       if (jobs.has(item.sku) || bulkDownloading || updatingCatalog) return;
       scheduleSearches([item], true, true);
     }, "ghost");
@@ -547,7 +553,8 @@ function scheduleSearches(items = state.queue, force = false, supplement = false
     if (!state.queue.includes(item) || jobs.has(item.sku) || (!item.title && catalogMatches(item).length)) continue;
     const previousChecks = item.searchVersion === 33 ? updatedSkuChecks :
       item.searchVersion === 32 ? revisedSkuChecks : previousSkuChecks;
-    const previousGalleryReady = !numericReferenceChecks.has(item.sku) && !previousChecks.has(item.sku) && [29, 30, 31, 32, 33, 34].includes(item.searchVersion) &&
+    const previousGalleryReady = (item.searchVersion === 35 ? item.sku !== "58532" :
+      !numericReferenceChecks.has(item.sku) && !previousChecks.has(item.sku) && [29, 30, 31, 32, 33, 34].includes(item.searchVersion)) &&
       galleryReady(item) && item.gallery.photos.length;
     if (!force && (previousGalleryReady || item.searchVersion === searchVersion || (!item.title && statusBySku.has(item.sku)))) continue;
     statusBySku.delete(item.sku);
@@ -700,13 +707,13 @@ async function searchItem(item, job) {
   }
   signal.throwIfAborted();
   if (job.supplement && previous && !galleryPending(previous)) {
-    const sameProduct = verified.filter(gallery => gallery.url !== previous.url && !galleryPending(gallery) &&
-      !variantConflict(previous.title, gallery.title) && (gallery.exactBarcode || gallery.directReference));
+    const sameProduct = verified.filter(gallery => !galleryPending(gallery) &&
+      !variantConflict(previous.title, gallery.title) && (gallery.exactBarcode || gallery.directReference || gallery.reviewedModel));
     const extras = await Promise.all(sameProduct.map(gallery => chooseGallery([gallery], signal)));
     const usable = extras.filter(Boolean);
     const photos = usable.flatMap(gallery => gallery.photos);
     const combined = await deduplicateGallery({ ...previous, photos: [...previous.photos, ...photos],
-      additionalSources: [...new Set([...(previous.additionalSources || []), ...usable.map(gallery => gallery.url)])] }, signal);
+      additionalSources: [...new Set([...(previous.additionalSources || []), ...usable.map(gallery => gallery.url)])].filter(url => url !== previous.url) }, signal);
     signal.throwIfAborted();
     item.candidates = [...alternatives.values()];
     setGallery(item, combined);
@@ -878,7 +885,7 @@ async function replaceSource(item, url, html) {
   }
 }
 
-async function beginDownload(item, selection) {
+async function beginDownload(item, selection, replaceExisting = overwrite.checked) {
   const selected = selection || [...(item.selected || [])];
   if (!selected.length || !state.queue.includes(item) || jobs.has(item.sku) || updatingCatalog ||
       (bulkDownloading && !selection) || !gallerySelectable(item)) return;
@@ -900,7 +907,7 @@ async function beginDownload(item, selection) {
       try {
         const blob = await toJpeg(photo);
         if (!current()) break;
-        await downloadPhoto(blob, `${folder}/${filename}`);
+        await downloadPhoto(blob, `${folder}/${filename}`, replaceExisting);
         if (blob.size > 100 * 1024) large++;
         success++;
       } catch (error) {
@@ -944,6 +951,7 @@ get("#download-marked").addEventListener("click", async () => {
     .map((item) => ({ item, gallery: item.gallery, selected: [...item.selected] }));
   if (!batch.length) return;
   bulkDownloading = true;
+  const replaceExisting = overwrite.checked;
   state.queue.forEach(updateDownload);
   renderOverview();
   let success = 0;
@@ -952,7 +960,7 @@ get("#download-marked").addEventListener("click", async () => {
   try {
     for (const { item, gallery, selected } of batch) {
       if (item.gallery !== gallery) continue;
-      const result = await beginDownload(item, selected);
+      const result = await beginDownload(item, selected, replaceExisting);
       success += result?.success || 0;
       large += result?.large || 0;
     }
