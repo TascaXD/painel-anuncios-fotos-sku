@@ -215,6 +215,20 @@ public static class PreencherDadosSite
             throw new InvalidOperationException("O Vendas mudou o filtro " + option);
     }
 
+    private static Control SearchField(IEnumerable<Control> controls, Control mode)
+    {
+        // Orçamentos/Pedidos também é TEdit, mas fica depois do texto de pesquisa.
+        int height = mode.Bounds.Bottom - mode.Bounds.Top;
+        var matches = controls.Where(item => item.Type == "TEdit" &&
+            item.Parent == mode.Parent && item.Bounds.Left >= mode.Bounds.Right &&
+            item.Bounds.Left - mode.Bounds.Right <= height &&
+            Math.Abs(item.Bounds.Top - mode.Bounds.Top) <= height / 3).ToList();
+        if (matches.Count != 1)
+            throw new InvalidOperationException("Texto para pesquisa: encontrei " + matches.Count +
+                " campos junto a Tipo de pesquisa. Esperava um.");
+        return matches[0];
+    }
+
     private static IntPtr OpenSku(string sku)
     {
         IntPtr products = IntPtr.Zero;
@@ -236,15 +250,12 @@ public static class PreencherDadosSite
         string[] codeOptions = { "CÓDIGO", "CODIGO" };
         string[] exactOptions = { "IGUAL A...", "IGUAL A", "IGUAL A…" };
         var by = SearchCombo(combos, codeOptions);
-        var searches = controls.Where(item => item.Type == "TEdit" && item.Parent == by.Parent &&
-            item.Bounds.Left >= by.Bounds.Right && Math.Abs(item.Bounds.Top - by.Bounds.Top) <= 8 &&
-            IsWindowEnabled(item.Handle)).ToList();
-        if (searches.Count != 1) throw new InvalidOperationException("Não reconheci o campo Texto para pesquisa.");
-        var search = searches[0];
-
         SelectFilter(by, codeOptions);
         var mode = SearchCombo(combos, exactOptions);
         SelectFilter(mode, exactOptions);
+        var search = SearchField(VisibleControls(products), mode);
+        if (!IsWindowEnabled(search.Handle) || GetForegroundWindow() != main)
+            throw new InvalidOperationException("Texto para pesquisa indisponível ou tela Produtos sem foco.");
         Write(search.Handle, sku);
         if (Read(search.Handle) != sku || GetForegroundWindow() != main)
             throw new InvalidOperationException("A pesquisa não ficou no SKU solicitado.");
