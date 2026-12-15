@@ -1,4 +1,44 @@
 {
+  "58436": {
+    "duplicates": [
+      [
+        1,
+        5
+      ],
+      [
+        3,
+        7
+      ]
+    ],
+    "distinct": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        1,
+        6
+      ]
+    ],
+    "expectedPhotos": 5,
+    "urls": {
+      "1": "https://taiff.vtexassets.com/arquivos/ids/156026/7898588114942_1.jpg?v=638822382503730000",
+      "2": "https://taiff.vtexassets.com/arquivos/ids/156027/7898588114942_2.jpg?v=638835302853330000",
+      "3": "https://taiff.vtexassets.com/arquivos/ids/156028/7898588114942_3.jpg?v=638835302853500000",
+      "4": "https://taiff.vtexassets.com/arquivos/ids/156029/7898588114942_4.jpg?v=638835302853500000",
+      "5": "https://taiff.vtexassets.com/arquivos/ids/156030/7898588114942_5.jpg?v=638835302853630000",
+      "6": "https://taiff.vtexassets.com/arquivos/ids/156031/7898588114942_6.jpg?v=638835302853630000",
+      "7": "https://m.media-amazon.com/images/I/51JCXPVbULL._AC_SL1000_.jpg"
+    }
+  },
   "58533": {
     "duplicates": [
       [

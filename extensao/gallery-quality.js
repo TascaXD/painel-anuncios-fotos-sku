@@ -3,7 +3,7 @@ import { productBounds, replaceBlackBackdrop, whitePhotoSample } from "./photos.
 import { loadPhotoBitmap } from "./image-loader.js";
 
 export const minimumPhotoSize = 150;
-export const photoDeduplicationVersion = 4;
+export const photoDeduplicationVersion = 5;
 
 export function galleryConfidence(gallery, { hasCatalogPhotos = false, barcode = "" } = {}) {
   if (gallery?.fromShopifyCatalog || (!gallery?.photos?.length && hasCatalogPhotos)) {

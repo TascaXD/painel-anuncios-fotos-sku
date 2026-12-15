@@ -383,9 +383,35 @@ const duleyPhotoViews = [
 ];
 const duleyPhotoPath = "/api/pcyes/image/cdn.oderco.com.br/produtos/340615/";
 
+// These known copies show the same view of the Gloss Rosé, including the version with dimensions.
+const taiffRoseViews = [
+  { id: 156026, position: 1, revision: "638822382503730000", taiff: [1, 5], fujioka: [441354, 441359], amazon: ["51GMAHRVsRL", "41clCss9AbL"] },
+  { id: 156027, position: 2, revision: "638835302853330000", taiff: [2], fujioka: [441355, 441360], amazon: ["41ft8gx0ZPL"] },
+  { id: 156028, position: 3, revision: "638835302853500000", taiff: [3], fujioka: [], amazon: ["41Txx1JYBcL", "51JCXPVbULL"] },
+  { id: 156029, position: 4, revision: "638835302853500000", taiff: [4], fujioka: [441357, 441362], amazon: ["41b1Ms7UUzL"] },
+  { id: 156031, position: 6, revision: "638835302853630000", taiff: [6], fujioka: [], amazon: ["510le+WNvVL"] }
+];
+
+function taiffRoseOriginal(url) {
+  const taiff = /^taiff\.vtex(?:assets\.com|img\.com\.br)$/.test(url.hostname) &&
+    /^\/arquivos\/ids\/(15602[6-9]|156030|156031)(?:-\d+-\d+)?\/7898588114942_([1-6])\.jpg$/i.exec(url.pathname);
+  const fujioka = url.hostname === "fujiokadistribuidor.vteximg.com.br" &&
+    /^\/arquivos\/ids\/(\d+)(?:-\d+-\d+)?\/a_691737_alta_[124]\.png$/i.exec(url.pathname);
+  const amazon = url.hostname === "m.media-amazon.com" &&
+    /^\/images\/I\/([A-Za-z0-9+]+)(?:\._[^/]+_)?\.jpg$/i.exec(url.pathname);
+  const view = taiffRoseViews.find(entry =>
+    (taiff && Number(taiff[1]) === 156025 + Number(taiff[2]) && entry.taiff.includes(Number(taiff[2]))) ||
+    (fujioka && entry.fujioka.includes(Number(fujioka[1]))) ||
+    (amazon && entry.amazon.includes(amazon[1])));
+  if (!view) return "";
+  return "https://taiff.vtexassets.com/arquivos/ids/" + view.id + "/7898588114942_" + view.position + ".jpg?v=" + view.revision;
+}
+
 export function documentedPhotoOriginal(value) {
   const url = httpsUrl(value);
   if (!url) return "";
+  const taiff = taiffRoseOriginal(url);
+  if (taiff) return taiff;
   const file = url.pathname.split("/").at(-1);
   const view = duleyPhotoViews.find(([oderco, pichau, kabum, official]) =>
     url.hostname === "www.oderco.com.br" && url.pathname.startsWith("/media/catalog/product/") && file === oderco ||
@@ -1290,7 +1316,7 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
   const officialDuley = expectedCode === documentedDuley.reference && gallery.source === "PCYes" &&
     identify(gallery.url)?.key === identify(documentedDuley.manufacturerPage).key &&
     /\bduley\b.*\b240\s*mm\b.*\bblack vulcan\b/i.test(gallery.title) &&
-    gallery.photos.every(url => documentedPhotoOriginal(url));
+    gallery.photos.every(url => documentedPhotoOriginal(url).startsWith("https://www.pcyes.com.br" + duleyPhotoPath));
   const reviewedTitle = officialTat1139 || officialDuley || reviewedTitleMatch(item, gallery);
   const fortrekReference = gallery.source === "Fortrek" && directReference;
   const fortrekCatalogCode = gallery.source === "Fortrek" && fortrekReferenceSuffix(item.title);

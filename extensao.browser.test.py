@@ -371,10 +371,10 @@ async def main():
                 for _ in range(100):
                     versions = await page.evaluate("""async () => (await chrome.storage.local.get("fotosPorSku"))
                       .fotosPorSku.queue.map(item => item.gallery.photoDeduplicationVersion)""")
-                    if versions == [4, 4, 4]:
+                    if versions == [5, 5, 5]:
                         break
                     await asyncio.sleep(.15)
-                assert versions == [4, 4, 4], versions
+                assert versions == [5, 5, 5], versions
                 migrated = await page.evaluate('''async () => (await chrome.storage.local.get("fotosPorSku")).fotosPorSku.queue[0]''')
                 assert migrated["selected"] == [large_photo] and migrated["gallery"]["variantApproved"]
                 assert sum(d["status"] == "Exibida" for d in migrated["gallery"]["photoDiagnostics"]) == 2
