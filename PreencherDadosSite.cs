@@ -372,6 +372,29 @@ public static class PreencherDadosSite
             .SequenceEqual(values.Select(Normalize));
     }
 
+    internal static bool IsDatePrompt(string title, string question)
+    {
+        string normalized = System.Text.RegularExpressions.Regex.Replace(question.Trim(), @"\s+", " ");
+        return title == "Data de recadastro" && string.Equals(normalized,
+            "Deseja atualizar a Data de Recadastro deste Produto com a Data Atual?", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool ConfirmDate(IntPtr window, uint owner)
+    {
+        uint process;
+        GetWindowThreadProcessId(window, out process);
+        if (process != owner || ClassName(window) != "#32770" || Caption(window) != "Data de recadastro")
+            return false;
+        var controls = VisibleControls(window);
+        var text = controls.Where(item => item.Type == "Static")
+            .Select(item => Read(item.Handle)).Where(value => !string.IsNullOrWhiteSpace(value));
+        if (!IsDatePrompt(Caption(window), string.Join(" ", text))) return false;
+        var yes = controls.SingleOrDefault(item => item.Type == "Button" && GetDlgCtrlID(item.Handle) == 6 &&
+            Read(item.Handle).Replace("&", "") == "Sim" && IsWindowEnabled(item.Handle));
+        if (yes == null || GetForegroundWindow() != window) return false;
+        return PostMessage(yes.Handle, 0x00F5, IntPtr.Zero, IntPtr.Zero);
+    }
+
     private static void Finish(Form form, bool save)
     {
         uint owner;
@@ -379,9 +402,15 @@ public static class PreencherDadosSite
         RequireForm(form);
         // Atalhos dos botões &Gravar e &Cancelar de TCad_Produtos.
         System.Windows.Forms.SendKeys.SendWait(save ? "%g" : "%c");
-        WaitForWindow(window => window == productsWindow && !IsWindowVisible(form.Window) &&
-            Caption(window).EndsWith("[Produtos]", StringComparison.OrdinalIgnoreCase) &&
-            VendasProcess(window) == owner, 10, save
+        bool confirmed = false;
+        WaitForWindow(window =>
+        {
+            if (save && !confirmed && window != form.Window && window != productsWindow)
+                confirmed = ConfirmDate(window, owner);
+            return window == productsWindow && !IsWindowVisible(form.Window) &&
+                Caption(window).EndsWith("[Produtos]", StringComparison.OrdinalIgnoreCase) &&
+                VendasProcess(window) == owner;
+        }, 20, save
                 ? "Gravação incerta. Confira o aviso ou cadastro aberto antes de retomar."
                 : "Não consegui voltar à lista de Produtos após a leitura.");
     }
