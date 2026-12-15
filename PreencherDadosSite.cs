@@ -73,8 +73,10 @@ public static class PreencherDadosSite
     private static long Send(IntPtr window, uint message, int parameter, IntPtr data)
     {
         IntPtr result;
-        if (SendMessage(window, message, new IntPtr(parameter), data, 2, 3000, out result) == IntPtr.Zero)
-            throw WindowsError("Falha ao acionar um controle do Vendas");
+        string step = message == Character ? "pesquisar o SKU" :
+            message == SelectTabWithFocus ? "abrir a aba do cadastro" : "selecionar o filtro";
+        if (SendMessage(window, message, new IntPtr(parameter), data, 2, 30000, out result) == IntPtr.Zero)
+            throw WindowsError("Falha ao " + step);
         return result.ToInt64();
     }
 
