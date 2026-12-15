@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel de anúncios</title>
+<style>
+  :root {
+    color-scheme: light;
+    font: 14px/1.5 "Segoe UI", system-ui, sans-serif;
+    color: #19191c;
+    background: #f1f1f2;
+    --ink: #19191c;
+    --muted: #595961;
+    --accent: #c60e2a;
+    --accent-hover: #a20b23;
+    --line: #dedee2;
+    --surface: #fff;
+  }
+  * { box-sizing: border-box; }
+  body, h1, h2, h3, p { margin: 0; }
+  [hidden] { display: none !important; }
+  a { color: var(--accent); font-weight: 650; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .frame { max-width: 1540px; padding-inline: clamp(16px, 5.5vw, 80px); margin-inline: auto; }
+  .topbar { color: #fff; background: #101011; border-bottom: 3px solid var(--accent); }
+  .topbar-inner { display: flex; align-items: center; gap: 16px; min-height: 66px; }
+  .topbar h1 { font-size: 15px; font-weight: 750; border-left: 1px solid #555; padding-left: 16px; }
+  .brand-logo { width: clamp(70px, 9vw, 110px); position: relative; flex: none; }
+  .brand-logo img { display: block; width: 100%; height: auto; filter: brightness(0) invert(1); }
+  .brand-logo::after { content: ""; position: absolute; inset: 0; background: url("extensao/syma-logo.webp") center / contain no-repeat; clip-path: inset(0 68% 0 0); }
+  main.frame { padding-block: 20px 72px; }
+  .queue, article, .queue-overview { background: var(--surface); border: 1px solid var(--line); border-radius: 9px; }
+  .queue-overview { border-left: 4px solid var(--accent); padding: 14px 18px; margin-bottom: 14px; font-weight: 650; }
+  .queue-overview:empty, .message:empty { display: none; }
+  .queue { padding: 16px 18px; }
+  .intake { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 14px; }
+  .queue label { font-weight: 650; }
+  .queue textarea { width: 100%; min-height: 56px; display: block; margin-top: 5px; font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; resize: vertical; }
+  .subtle, .message, .queue p { color: var(--muted); font-size: 13px; }
+  .queue p { margin-block: 8px; }
+  .intake .subtle { margin-bottom: 0; }
+  .queue > :is(div, p):not([hidden]) { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  #reset-tracking { margin-top: 12px; }
+  .queue ul { margin: 12px 0; padding-left: 20px; max-height: 15rem; overflow: auto; }
+  .results-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 20px 0 12px; }
+  .results-bar h2 { font-size: 20px; letter-spacing: -.025em; }
+  .results-bar .message { margin-top: 2px; }
+  #products { display: grid; gap: 15px; }
+  article { min-width: 0; padding: 14px 18px 12px; }
+  .product { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; gap: 6px 10px; margin-bottom: 10px; }
+  .product h3 { grid-column: 1 / -1; font-size: 17px; line-height: 1.3; font-weight: 750; overflow-wrap: anywhere; }
+  .sku { font-size: 12px; font-weight: 750; color: var(--accent); letter-spacing: .025em; overflow-wrap: anywhere; align-self: center; }
+  .copy-state { border-radius: 5px; padding: 1px 6px; font-size: 11px; font-weight: 700; color: #1b613c; background: #e9f7ef; align-self: center; }
+  .done-btn { min-height: 26px; padding: 2px 9px; font-size: 12px; }
+  [data-copy-state="title"] .copy-state, [data-copy-state="pending"] .copy-state { color: #754900; background: #fff3d7; }
+  .field { border-top: 1px solid #eeeef0; padding: 8px 0; }
+  .field-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .field-head h4 { font-size: 14px; margin: 0; }
+  button { border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface); font: inherit; font-size: 13px; font-weight: 700; min-height: 34px; padding: 6px 11px; cursor: pointer; }
+  button:hover:not(:disabled) { background: #f5f5f6; }
+  button:disabled { cursor: default; opacity: .5; }
+  button.primary { color: #fff; background: var(--accent); border-color: var(--accent); }
+  button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  button.ghost { border-color: transparent; background: transparent; color: #a62e40; }
+  .field-head button { min-width: 88px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  details { margin-top: 4px; }
+  summary { color: var(--muted); font-weight: 650; font-size: 13px; cursor: pointer; width: fit-content; }
+  pre { margin: 8px 0 2px; white-space: pre-wrap; overflow-wrap: anywhere; background: #f5f5f6; padding: 10px; border-radius: 6px; font: 13px/1.5 ui-monospace, monospace; }
+  .review { background: #e9f7ef; border-radius: 6px; padding: 8px 10px; margin-top: 4px; }
+  .pending { background: #fff3d7; color: #754900; }
+  .review summary { color: inherit; }
+  .review ul { padding-left: 22px; margin: 8px 0 0; }
+  .review li { overflow-wrap: anywhere; margin-bottom: 4px; }
+  @media (max-width: 620px) {
+    .topbar-inner { min-height: 60px; gap: 8px; }
+    .topbar h1 { font-size: 13px; padding-left: 8px; }
+    .intake { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="frame topbar-inner">
+    <span class="brand-logo"><img src="extensao/syma-logo.webp" alt="SYMA" width="200" height="68"></span>
+    <h1>Painel de anúncios</h1>
+  </div>
+</header>
+<main class="frame">
+  <p id="batch-summary" class="queue-overview" aria-live="polite"></p>
+  <section class="queue" aria-label="Novo lote">
+    <form id="sku-form" class="intake">
+      <div>
+        <label for="sku-input">SKUs do lote</label>
+        <textarea id="sku-input" rows="3" placeholder="Cole sua lista de SKUs" aria-describedby="sku-help" required></textarea>
+        <p id="sku-help" class="subtle">Separe os códigos por linha, espaço ou vírgula (pode colar 50 ou mais). O painel divide automaticamente em grupos de 3 a 5.</p>
+      </div>
+      <button id="preview-button" class="primary" type="submit">Conferir lote</button>
+    </form>
+    <div id="batch-preview" hidden>
+      <ul id="preview-records"></ul>
+      <p>O botão abaixo gera o pedido em grupos de 3 a 5 SKUs e copia o comando para colar no chat do Antigravity.</p>
+      <button id="queue-button" class="primary" type="button">Gerar pedido para o Antigravity</button>
+    </div>
+    <div id="manual-send" hidden>
+      <p id="recovery-text"></p>
+      <button id="copy-request" type="button">Copiar comando</button>
+      <details><summary>Ver comando completo</summary><pre id="pending-prompt"></pre></details>
+    </div>
+    <button id="reset-tracking" type="button" hidden>Limpar vínculo com o pedido</button>
+  </section>
+  <div class="results-bar">
+    <div>
+      <h2 id="results-heading">Anúncios do lote</h2>
+      <p id="message" class="message" role="status" aria-live="polite"></p>
+    </div>
+    <button id="clear-results" class="ghost" type="button">Limpar SKUs concluídos</button>
+  </div>
+  <section id="products" aria-labelledby="results-heading"></section>
+</main>
+<script>
+const fields = [
+  ['TÍTULO', 'Título'],
+  ['DESCRIÇÃO RESUMIDA', 'Descrição resumida'],
+  ['DESCRIÇÃO LONGA', 'Descrição longa'],
+  ['ESPECIFICAÇÕES TÉCNICAS', 'Especificações técnicas']
+];
+const titleLimit = 65;
+const products = document.querySelector('#products');
+const batchSummary = document.querySelector('#batch-summary');
+const message = document.querySelector('#message');
+const apiToken = '__TOKEN_LOCAL__';
+const skuForm = document.querySelector('#sku-form');
+const skuInput = document.querySelector('#sku-input');
+const previewButton = document.querySelector('#preview-button');
+const queueButton = document.querySelector('#queue-button');
+const previewPanel = document.querySelector('#batch-preview');
+const recordsList = document.querySelector('#preview-records');
+const manualSend = document.querySelector('#manual-send');
+const copyRequest = document.querySelector('#copy-request');
+const pendingPrompt = document.querySelector('#pending-prompt');
+const recoveryText = document.querySelector('#recovery-text');
+const resetTracking = document.querySelector('#reset-tracking');
+const clearResults = document.querySelector('#clear-results');
+const storageKey = 'syma-anuncios-lote';
+const promptKey = 'syma-anuncios-pedido';
+const submissionKey = 'syma-anuncios-envio';
+const clearedKey = 'syma-anuncios-ocultos';
+const lastBatchKey = 'syma-anuncios-ultimo-lote';
+const doneSkusKey = 'syma-anuncios-concluidos';
+let approvedBatch = null;
+let activeBatch = null;
+let cursor = 0;
+let totalGroupsCount = 0;
+let totalIssuesCount = 0;
+let submitting = false;
+
+function readDoneMap() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(doneSkusKey) || '{}');
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function getDoneSkus(batchId) {
+  if (!batchId) return new Set();
+  const map = readDoneMap();
+  return new Set(Array.isArray(map[batchId]) ? map[batchId] : []);
+}
+
+function markSkuDone(batchId, sku) {
+  if (!batchId) return;
+  const map = readDoneMap();
+  const list = Array.isArray(map[batchId]) ? map[batchId] : [];
+  if (!list.includes(sku)) {
+    map[batchId] = [...list, sku];
+    localStorage.setItem(doneSkusKey, JSON.stringify(map));
+  }
+}
+
+function parseBatch(text) {
+  const source = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
+  const headings = [...source.matchAll(/^SKU[ \t]+([^\s]+)[ \t]*$/gm)];
+  if (!headings.length || headings[0].index !== 0 || headings.length > 5) {
+    throw new Error('Abra um TXT com 1 a 5 SKUs separados por cabeçalhos como SKU 58045.');
+  }
+  if (new Set(headings.map(heading => heading[1])).size !== headings.length) {
+    const duplicate = headings.find((heading, i) => headings.findIndex(other => other[1] === heading[1]) !== i);
+    throw new Error('O SKU ' + duplicate[1] + ' está repetido.');
+  }
+  return headings.map((heading, index) => {
+    const sku = heading[1];
+    const block = source.slice(heading.index + heading[0].length, headings[index + 1]?.index);
+    const marker = /^(TÍTULO|DESCRIÇÃO RESUMIDA|DESCRIÇÃO LONGA|ESPECIFICAÇÕES TÉCNICAS|OBS(?: DO GEMINI)?)[ \t]*$/gm;
+    const matches = [...block.matchAll(marker)];
+    const expected = fields.map(([key]) => key);
+    if (matches.length !== 5 || expected.some((key, i) => matches[i][1] !== key) || !/^OBS(?: DO GEMINI)?$/.test(matches[4][1])) {
+      throw new Error('Os campos do SKU ' + sku + ' estão incompletos ou fora de ordem.');
+    }
+    const values = matches.map((match, i) => block.slice(match.index + match[0].length, matches[i + 1]?.index).trim());
+    if (values.some(value => !value)) {
+      throw new Error('Há um campo vazio no SKU ' + sku + '.');
+    }
+    const notes = values[4].split(/\n(?=- )/).map(line => line.replace(/^- /, '').trim()).filter(Boolean);
+    const review = notes.find(note => /^Conferência(?: do (?:Antigravity|Codex))?:/i.test(note) && /https:\/\//i.test(note));
+    const pending = notes.some(note => /^Pendência de revisão:/i.test(note));
+    return { sku, values: values.slice(0, 4), notes, review, pending };
+  });
+}
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function fallbackCopy(text) {
+  const active = document.activeElement;
+  const input = element('textarea');
+  input.value = text;
+  input.readOnly = true;
+  input.style.cssText = 'position:fixed;left:0;top:0;opacity:0;';
+  document.body.append(input);
+  try {
+    input.select();
+    return document.execCommand('copy');
+  } finally {
+    input.remove();
+    active?.focus();
+  }
+}
+
+async function copyText(text) {
+  let copied = false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    }
+  } catch {
+    // Local files can fall back to the browser's regular copy command.
+  }
+  if (!copied) {
+    try {
+      copied = fallbackCopy(text);
+    } catch {
+      // The status below explains how to select the content manually.
+    }
+  }
+  return copied;
+}
+
+async function copyField(button, text, sku, label) {
+  const copied = await copyText(text);
+  message.textContent = copied
+    ? label + ' do SKU ' + sku + ' copiado.'
+    : 'O navegador bloqueou a cópia. Abra “Ver conteúdo” para selecionar o texto.';
+  if (copied) {
+    button.textContent = 'Copiado';
+    clearTimeout(button.resetLabel);
+    button.resetLabel = setTimeout(() => { button.textContent = 'Copiar'; }, 1600);
+  }
+}
+
+function renderNote(note) {
+  const item = element('li');
+  const urlPattern = /https?:\/\/[^\s)]+/g;
+  let offset = 0;
+  for (const match of note.matchAll(urlPattern)) {
+    item.append(note.slice(offset, match.index));
+    const link = element('a', match[0]);
+    link.href = match[0];
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    item.append(link);
+    offset = match.index + match[0].length;
+  }
+  item.append(note.slice(offset));
+  return item;
+}
+
+function renderProduct({ sku, values, notes, review, pending }, validationResult = null) {
+  const article = element('article');
+  const isPending = validationResult ? Boolean(validationResult.pending) : Boolean(pending || !review);
+  const titleTooLong = values[0].length > titleLimit;
+  const blockingErrors = validationResult
+    ? (validationResult.errors || []).filter(msg => !/^Título com \d+ caracteres/.test(msg))
+    : [];
+  const warnings = validationResult ? (validationResult.warnings || []) : [];
+  const available = !isPending && blockingErrors.length === 0;
+  article.dataset.copyState = !available ? 'pending' : titleTooLong ? 'title' : 'released';
+  const stateLabel = { pending: 'Pendente de revisão', title: 'Ajustar título', released: 'Liberado' };
+  const heading = element('div', '', 'product');
+  const doneButton = element('button', 'Concluído', 'done-btn');
+  doneButton.type = 'button';
+  doneButton.setAttribute('aria-label', 'Marcar SKU ' + sku + ' como concluído');
+  doneButton.addEventListener('click', () => {
+    const currentBatchId = activeBatch || localStorage.getItem(lastBatchKey);
+    if (currentBatchId) markSkuDone(currentBatchId, sku);
+    if (typeof article.remove === 'function') article.remove();
+    else products.children = products.children.filter(child => child !== article);
+    updateBatchSummary(totalGroupsCount, totalIssuesCount);
+    message.textContent = 'SKU ' + sku + ' marcado como concluído e removido da lista.';
+  });
+  heading.append(element('span', 'SKU ' + sku, 'sku'),
+    element('span', stateLabel[article.dataset.copyState], 'copy-state'),
+    doneButton,
+    element('h3', values[0]));
+  article.append(heading);
+  for (const [index, [, label]] of fields.entries()) {
+    const row = element('div', '', 'field');
+    const rowHeading = element('div', '', 'field-head');
+    const copy = element('button', 'Copiar');
+    copy.type = 'button';
+    const titleBlocked = index === 0 && titleTooLong;
+    copy.disabled = !available || titleBlocked;
+    copy.setAttribute('aria-label', 'Copiar ' + label.toLowerCase() + ' do SKU ' + sku);
+    copy.addEventListener('click', () => copyField(copy, values[index], sku, label));
+    const displayLabel = index === 0 ? label + ' (' + values[0].length + '/' + titleLimit + ')' : label;
+    rowHeading.append(element('h4', displayLabel), copy);
+    row.append(rowHeading);
+    if (titleBlocked) {
+      row.append(element('p', 'Título com ' + values[0].length + ' caracteres. Encurte para até ' + titleLimit + ' antes de copiar.', 'review pending'));
+    }
+    if (index > 0) {
+      const preview = element('details');
+      preview.append(element('summary', 'Ver conteúdo'), element('pre', values[index]));
+      row.append(preview);
+    }
+    article.append(row);
+  }
+  for (const err of blockingErrors) {
+    article.append(element('p', 'Bloqueado pelo validador: ' + err, 'review pending'));
+  }
+  for (const warn of warnings) {
+    article.append(element('p', 'Aviso: ' + warn, 'review pending'));
+  }
+  const reviewPanel = element('details', '', 'review' + (available ? '' : ' pending'));
+  const summary = available ? 'Conferência e fontes' : 'Aguardando conferência · cópia bloqueada';
+  const noteList = element('ul');
+  noteList.append(...notes.map(renderNote));
+  reviewPanel.open = !available;
+  reviewPanel.append(element('summary', summary), noteList);
+  article.append(reviewPanel);
+  return article;
+}
+
+function loadBatch(text) {
+  const batch = parseBatch(text);
+  products.replaceChildren(...batch.map(renderProduct));
+  message.textContent = batch.length === 1 ? '1 SKU no lote' : batch.length + ' SKUs no lote';
+}
+
+clearResults.addEventListener('click', () => {
+  products.replaceChildren();
+  batchSummary.textContent = '';
+  if (activeBatch) localStorage.setItem(clearedKey, String(cursor));
+  else {
+    localStorage.removeItem(lastBatchKey);
+    localStorage.removeItem(clearedKey);
+    localStorage.removeItem(doneSkusKey);
+  }
+  message.textContent = activeBatch ? 'Resultados visíveis limpos. O lote continua.' : 'Resultados visíveis limpos.';
+});
+
+async function api(route, data) {
+  const request = { headers: { 'X-Panel-Token': apiToken } };
+  if (data) {
+    request.method = 'POST';
+    request.headers['Content-Type'] = 'application/json';
+    request.body = JSON.stringify(data);
+  }
+  const response = await fetch(route, request);
+  const result = await response.json();
+  if (!response.ok || result.error) {
+    throw Object.assign(new Error(result.error || 'Falha no painel local.'), {
+      status: response.status, code: result.code
+    });
+  }
+  return result;
+}
+
+function showError(error) {
+  message.textContent = error.message;
+}
+
+function setBusy(busy) {
+  skuInput.disabled = busy;
+  previewButton.disabled = busy;
+  queueButton.disabled = busy;
+}
+
+function updateDispatch(dispatch, started) {
+  const legacyPrompt = localStorage.getItem(promptKey);
+  pendingPrompt.textContent = started ? '' : dispatch.prompt || legacyPrompt || '';
+  manualSend.hidden = !pendingPrompt.textContent;
+  recoveryText.textContent = dispatch.state === 'ready'
+    ? 'Pedido pronto. Cole o comando abaixo no chat do Antigravity para iniciar o processamento.'
+    : dispatch.state === 'uncertain'
+      ? 'O envio pode ter chegado. Confira a conversa antes de copiar e reenviar o mesmo pedido.'
+      : 'O envio automático falhou. Você pode copiar e enviar o pedido existente.';
+  resetTracking.hidden = manualSend.hidden;
+  return started ? '' : {
+    ready: 'Pedido pronto. Cole o comando no chat do Antigravity e aguarde os grupos.',
+    dispatching: 'Confirmando o envio…',
+    failed: 'O envio automático falhou. O pedido está salvo.',
+    uncertain: 'Envio incerto. Confira a conversa. O pedido está salvo.',
+    queued: dispatch.warning ? 'Lote na fila. Aguardando o processamento.' : 'Aguardando a conferência…'
+  }[dispatch.state] || '';
+}
+
+resetTracking.addEventListener('click', () => {
+  activeBatch = null;
+  cursor = 0;
+  totalGroupsCount = 0;
+  totalIssuesCount = 0;
+  approvedBatch = null;
+  for (const key of [storageKey, promptKey, submissionKey, clearedKey, lastBatchKey, doneSkusKey]) localStorage.removeItem(key);
+  pendingPrompt.textContent = '';
+  manualSend.hidden = true;
+  resetTracking.hidden = true;
+  previewPanel.hidden = true;
+  products.replaceChildren();
+  batchSummary.textContent = '';
+  setBusy(false);
+  queueButton.textContent = 'Gerar pedido para o Antigravity';
+  message.textContent = 'Vínculo removido. Você pode iniciar outro lote.';
+});
+
+function updateBatchSummary(total, issueCount) {
+  totalGroupsCount = total;
+  totalIssuesCount = issueCount;
+  const counts = { released: 0, pending: 0, title: 0 };
+  for (const card of products.children) counts[card.dataset.copyState]++;
+  const visible = Number(localStorage.getItem(clearedKey)) > 0 ? ' · Anúncios visíveis' : '';
+  const released = counts.released + (counts.released === 1 ? ' liberado' : ' liberados');
+  const pending = counts.pending + (counts.pending === 1 ? ' pendente de revisão' : ' pendentes de revisão');
+  const title = counts.title ? ' · ' + counts.title + ' com ajuste no título' : '';
+  const issues = issueCount ? ' · ' + issueCount + ' SKU(s) com pendência no CSV' : '';
+  batchSummary.textContent = [cursor + '/' + total + ' grupos recebidos' + visible, released, pending].join(' · ')
+    + title + issues;
+}
+
+async function checkResult(id) {
+  if (activeBatch !== id) return;
+  try {
+    const result = await api('/result/' + encodeURIComponent(id) + '?from=' + cursor);
+    if (activeBatch !== id) return;
+    const doneSkus = getDoneSkus(id);
+    try {
+      for (const { file, text, validation } of result.batches) {
+        try {
+          const ads = parseBatch(text);
+          const cards = [];
+          for (const ad of ads) {
+            if (doneSkus.has(ad.sku)) continue;
+            const valResult = validation?.results?.find(r => r.sku === ad.sku) || null;
+            cards.push(renderProduct(ad, valResult));
+          }
+          products.append(...cards);
+        } catch (error) {
+          throw new Error(file + ' · ' + error.message);
+        }
+        cursor++;
+      }
+    } finally {
+      updateBatchSummary(result.total, result.issues.length);
+    }
+    const status = result.status.trim();
+    const dispatchStatus = updateDispatch(result.dispatch, Boolean(cursor || status));
+    if (result.blocked) throw new Error(result.blocked.file + ' · ' + result.blocked.message);
+    if (cursor < result.total) {
+      message.textContent = status || dispatchStatus;
+      setTimeout(() => checkResult(id), 2500);
+      return;
+    }
+    message.textContent = '';
+  } catch (error) {
+    if (activeBatch !== id) return;
+    showError(error);
+    if (error.code === 'ORDER_NOT_FOUND') {
+      resetTracking.hidden = false;
+      manualSend.hidden = true;
+      return;
+    }
+    setTimeout(() => checkResult(id), 6000);
+    return;
+  }
+  activeBatch = null;
+  localStorage.setItem(lastBatchKey, id);
+  localStorage.removeItem(storageKey);
+  localStorage.removeItem(promptKey);
+  pendingPrompt.textContent = '';
+  manualSend.hidden = true;
+  setBusy(false);
+}
+
+async function copyPendingRequest() {
+  const copied = await copyText(pendingPrompt.textContent);
+  message.textContent = copied
+    ? 'Comando copiado. Cole no chat do Antigravity para iniciar.'
+    : 'Abra “Ver comando completo” para selecionar e copiar o texto.';
+}
+
+copyRequest.addEventListener('click', copyPendingRequest);
+
+skuInput.addEventListener('input', () => {
+  approvedBatch = null;
+  previewPanel.hidden = true;
+});
+
+function renderIssue(issue) {
+  const item = element('li', 'SKU ' + issue.sku + ' · ' + issue.reason);
+  if (issue.candidates?.length) {
+    const choices = element('ul');
+    for (const candidate of issue.candidates) {
+      choices.append(element('li', [candidate.title || 'Sem título', 'Handle: ' + (candidate.handle || 'não informado'),
+        candidate.barcode || 'Sem código de barras', ...candidate.options].join(' · ')));
+    }
+    item.append(choices);
+  }
+  return item;
+}
+
+skuForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (activeBatch) return;
+  const skus = [...new Set(skuInput.value.trim().split(/[\s,;]+/).filter(Boolean))];
+  previewPanel.hidden = true;
+  approvedBatch = null;
+  setBusy(true);
+  try {
+    const { records, issues, approval } = await api('/preview', { skus });
+    recordsList.replaceChildren(...records.map(record => element('li', [
+      'SKU ' + record.sku, record.title, record.barcode || 'Sem código de barras', ...record.options
+    ].join(' · '))), ...issues.map(renderIssue));
+    approvedBatch = { skus, approval, attemptId: crypto.randomUUID() };
+    previewPanel.hidden = false;
+    queueButton.hidden = !records.length;
+    queueButton.textContent = 'Gerar pedido para o Antigravity';
+    message.textContent = records.length + ' SKU(s) localizado(s) no catálogo. ' + issues.length + ' com pendência.';
+  } catch (error) {
+    showError(error);
+  } finally {
+    setBusy(false);
+  }
+});
+
+async function submitBatch(batch) {
+  if (!batch || activeBatch || submitting) return;
+  submitting = true;
+  localStorage.setItem(submissionKey, JSON.stringify(batch));
+  setBusy(true);
+  message.textContent = 'Gerando pedido em grupos de 3 a 5 SKUs…';
+  try {
+    const { id, dispatch } = await api('/queue', batch);
+    activeBatch = id;
+    cursor = 0;
+    localStorage.setItem(storageKey, id);
+    localStorage.removeItem(submissionKey);
+    localStorage.removeItem(promptKey);
+    localStorage.removeItem(clearedKey);
+    localStorage.removeItem(lastBatchKey);
+    localStorage.removeItem(doneSkusKey);
+    approvedBatch = null;
+    previewPanel.hidden = true;
+    products.replaceChildren();
+    batchSummary.textContent = '';
+    const statusMsg = updateDispatch(dispatch, false);
+    if (dispatch.state === 'ready' && dispatch.prompt) {
+      const autoCopied = await copyText(dispatch.prompt);
+      message.textContent = autoCopied
+        ? 'Pedido gerado e comando copiado! Cole no chat do Antigravity.'
+        : statusMsg;
+    } else {
+      message.textContent = statusMsg;
+    }
+    checkResult(id);
+  } catch (error) {
+    showError(error);
+    if (error.status === 400 || error.status === 409) {
+      localStorage.removeItem(submissionKey);
+      approvedBatch = null;
+      previewPanel.hidden = true;
+      setBusy(false);
+    } else {
+      approvedBatch = batch;
+      previewPanel.hidden = false;
+      queueButton.hidden = false;
+      queueButton.disabled = false;
+      queueButton.textContent = 'Verificar envio';
+      resetTracking.hidden = false;
+    }
+  } finally {
+    submitting = false;
+  }
+}
+
+queueButton.addEventListener('click', () => submitBatch(approvedBatch));
+
+if (location.protocol === 'file:') {
+  setBusy(true);
+  message.textContent = 'Abra pelo atalho da Área de Trabalho para gerar novos lotes.';
+} else {
+  const interruptedSubmission = localStorage.getItem(submissionKey);
+  if (interruptedSubmission) {
+    try {
+      approvedBatch = JSON.parse(interruptedSubmission);
+      skuInput.value = approvedBatch.skus.join('\n');
+      submitBatch(approvedBatch);
+    } catch {
+      localStorage.removeItem(submissionKey);
+      message.textContent = 'O envio salvo era inválido. Confira os SKUs novamente.';
+    }
+  } else {
+    activeBatch = localStorage.getItem(storageKey) || localStorage.getItem(lastBatchKey);
+    if (activeBatch) {
+      cursor = Number(localStorage.getItem(clearedKey)) || 0;
+      setBusy(true);
+      products.replaceChildren();
+      message.textContent = 'Aguardando o resultado da conferência…';
+      checkResult(activeBatch);
+    } else {
+      message.textContent = 'Nenhum lote carregado. Cole os SKUs acima para começar.';
+    }
+  }
+}
+</script>
+</body>
+</html>
