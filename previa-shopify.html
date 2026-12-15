@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fotos para Shopify · Prévia</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0;background:#f1f4f6;color:#142f36;font:15px "Segoe UI",sans-serif}
+header {background:#103740;color:white;padding:24px max(5vw,16px)}
+h1 {margin:0;font-size:26px}
+header p {color:#b5e0dc;margin:6px 0 0}
+input {padding:12px;border:1px solid #bacace;border-radius:8px;width:min(100%,390px);font:inherit}
+nav {position:sticky;top:0;background:#f1f4f6;padding:16px 0;z-index:1}
+main {width:90%;max-width:1200px;margin:auto}
+article {display:flex;align-items:center;gap:24px;padding:20px;background:white;border:1px solid #dbe3e6;border-radius:14px;margin-bottom:14px}
+h2 {font-size:17px;margin:8px 0 16px}
+strong {color:#007367}
+button {cursor:zoom-in;border:1px solid #dbe3e6;background:white;border-radius:10px;padding:5px;color:#006b63;font-weight:600}
+img {display:block;width:82px;max-width:100%}
+.cover {border:2px solid #088673;flex:none;padding:10px}
+.cover img {width:175px}
+section {display:flex;gap:8px;flex-wrap:wrap}
+dialog {padding:8px;border:none;border-radius:12px;max-width:94vw}
+dialog img {width:min(85vh,88vw);cursor:zoom-out}
+dialog::backdrop {background:#082029bf}
+@media(max-width:620px){article{flex-direction:column;align-items:start}.cover img{width:140px}}
+</style>
+<header><h1>Fotos para Shopify</h1><p id="summary"></p></header>
+<main><nav><input type="search" aria-label="Buscar" placeholder="Buscar SKU ou produto"></nav><div id="items"></div></main>
+<dialog><img alt="Imagem ampliada"></dialog>
+<script>
+const rows = __GALERIAS__;
+const zoom = document.querySelector('dialog');
+zoom.onclick = () => zoom.close();
+const summary = document.querySelector('#summary');
+summary.textContent = rows.length + ' produtos · ' + rows.flatMap(row => row.photos).length + ' fotos · Prévia local';
+function photo(data, cover) {
+  const button = document.createElement('button');
+  const img = new Image();
+  img.src = data.src;
+  img.alt = button.title = data.name;
+  button.append(img);
+  if (cover) {
+    button.className = 'cover';
+    button.append('Principal');
+  }
+  button.onclick = () => {
+    zoom.firstElementChild.src = img.src;
+    zoom.showModal();
+  };
+  return button;
+}
+for (const row of rows) {
+  const card = document.createElement('article');
+  const info = document.createElement('div');
+  const sku = document.createElement('strong');
+  const title = document.createElement('h2');
+  const gallery = document.createElement('section');
+  sku.textContent = 'SKU ' + row.sku + ' · ' + row.photos.length + ' foto(s)';
+  title.textContent = row.title;
+  if (row.photos.length) card.append(photo(row.photos[0],true));
+  for (const item of row.photos.slice(1)) gallery.append(photo(item,false));
+  info.append(sku,title,gallery);
+  if (!row.reviewed) info.append('Revisar seleção automática');
+  card.append(info);
+  document.querySelector('#items').append(card);
+}
+document.querySelector('input').oninput = event => {
+  const term = event.target.value.trim().toLowerCase();
+  for (const card of document.querySelectorAll('article'))
+    card.style.display = card.textContent.toLowerCase().includes(term) ? '' : 'none';
+};
+</script>
+</html>
