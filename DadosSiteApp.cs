@@ -25,7 +25,7 @@ internal static class DadosSiteApp
             }
 
             Application.EnableVisualStyles();
-            string sku = Interaction.InputBox("Digite o SKU aberto na aba Dados SITE.", "Preenchedor Dados SITE");
+            string sku = Interaction.InputBox("Digite o SKU que o app deve pesquisar na tela Produtos.", "Preenchedor Dados SITE");
             if (sku.Length == 0) return 0;
             string group;
             using (var picker = new OpenFileDialog())
@@ -40,8 +40,8 @@ internal static class DadosSiteApp
 
             string[] fields = Load(source, sku, group);
             string message = "SKU " + sku + "\n" + fields[0] +
-                "\n\nOs quatro campos abertos em Dados SITE serão substituídos." +
-                "\nAo clicar em OK, volte ao Vendas em até 12 segundos.";
+                "\n\nO app vai pesquisar o SKU e preencher a aba Dados SITE para conferência." +
+                "\nAo clicar em OK, volte à tela Produtos em até 12 segundos.";
             if (MessageBox.Show(message, "Preenchedor Dados SITE", MessageBoxButtons.OKCancel) != DialogResult.OK)
                 return 0;
 

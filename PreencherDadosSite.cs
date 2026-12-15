@@ -8,7 +8,10 @@ using System.Threading;
 public static class PreencherDadosSite
 {
     private const uint GetText = 0x000D, GetTextLength = 0x000E, SetText = 0x000C;
-    private const uint GetSelectedTab = 0x130B;
+    private const uint GetSelectedTab = 0x130B, SelectTabWithFocus = 0x1330;
+    private const uint FindComboItem = 0x0158, GetComboSelection = 0x0147, SetComboSelection = 0x014E;
+    private const uint Command = 0x0111, Character = 0x0102;
+    private const uint LeftDown = 0x0201, LeftUp = 0x0202, LeftDoubleClick = 0x0203;
     private const int DadosSiteTab = 4;
     private const string Vendas = @"C:\Intersig\VENDAS.exe";
 
@@ -18,6 +21,8 @@ public static class PreencherDadosSite
 
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr window);
+    [DllImport("user32.dll")] private static extern int GetDlgCtrlID(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr parameter, IntPtr data);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr window);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Rect rect);
@@ -25,11 +30,15 @@ public static class PreencherDadosSite
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetClassName(IntPtr window, StringBuilder text, int capacity);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr window, StringBuilder text, int capacity);
 
     [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode)]
     private static extern IntPtr ReadMessage(IntPtr window, uint message, IntPtr parameter, StringBuilder text, uint flags, uint timeout, out IntPtr result);
     [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode)]
     private static extern IntPtr WriteMessage(IntPtr window, uint message, IntPtr parameter, string text, uint flags, uint timeout, out IntPtr result);
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
+    private static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr parameter, IntPtr data, uint flags, uint timeout, out IntPtr result);
 
     private sealed class Control
     {
@@ -41,7 +50,16 @@ public static class PreencherDadosSite
     private sealed class Form
     {
         public IntPtr Window, Tabs, Sku;
+        public string SiteSku;
         public List<Control> Fields;
+    }
+
+    private static long Send(IntPtr window, uint message, int parameter, IntPtr data)
+    {
+        IntPtr result;
+        if (SendMessage(window, message, new IntPtr(parameter), data, 2, 3000, out result) == IntPtr.Zero)
+            throw new InvalidOperationException("O Vendas não respondeu à operação.");
+        return result.ToInt64();
     }
 
     private static long Query(IntPtr window, uint message)
@@ -83,6 +101,147 @@ public static class PreencherDadosSite
         return controls;
     }
 
+    private static string ClassName(IntPtr window)
+    {
+        var text = new StringBuilder(128);
+        GetClassName(window, text, text.Capacity);
+        return text.ToString();
+    }
+
+    private static string Caption(IntPtr window)
+    {
+        var text = new StringBuilder(256);
+        GetWindowText(window, text, text.Capacity);
+        return text.ToString();
+    }
+
+    private static uint VendasProcess(IntPtr window)
+    {
+        uint processId;
+        GetWindowThreadProcessId(window, out processId);
+        if (processId == 0) return 0;
+        using (var process = System.Diagnostics.Process.GetProcessById((int)processId))
+        {
+            if (!string.Equals(process.ProcessName, "VENDAS", StringComparison.OrdinalIgnoreCase)) return 0;
+            if (!string.Equals(process.MainModule.FileName, Vendas, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("O executável do Vendas não está no caminho esperado.");
+        }
+        return processId;
+    }
+
+    private static IntPtr WaitForWindow(Func<IntPtr, bool> matches, int seconds, string error)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (clock.Elapsed.TotalSeconds < seconds)
+        {
+            var window = GetForegroundWindow();
+            if (window != IntPtr.Zero && matches(window)) return window;
+            Thread.Sleep(200);
+        }
+        throw new InvalidOperationException(error);
+    }
+
+    private static long ComboItem(IntPtr combo, string text)
+    {
+        IntPtr result;
+        if (WriteMessage(combo, FindComboItem, new IntPtr(-1), text, 2, 500, out result) == IntPtr.Zero)
+            throw new InvalidOperationException("Não foi possível conferir um filtro da tela Produtos.");
+        return result.ToInt64();
+    }
+
+    private static Control SearchCombo(List<Control> combos, string marker)
+    {
+        var matches = combos.Where(item => ComboItem(item.Handle, marker) >= 0).ToList();
+        if (matches.Count != 1) throw new InvalidOperationException("Não reconheci os filtros da tela Produtos.");
+        return matches[0];
+    }
+
+    private static void SelectFilter(Control combo, string option)
+    {
+        int index = checked((int)ComboItem(combo.Handle, option));
+        if (index < 0) throw new InvalidOperationException("Filtro indisponível: " + option);
+        if (Query(combo.Handle, GetComboSelection) == index) return;
+        if (Send(combo.Handle, SetComboSelection, index, IntPtr.Zero) != index)
+            throw new InvalidOperationException("O Vendas recusou o filtro " + option);
+        int selectionChanged = (1 << 16) | (GetDlgCtrlID(combo.Handle) & 0xffff);
+        Send(combo.Parent, Command, selectionChanged, combo.Handle);
+        if (Query(combo.Handle, GetComboSelection) != index)
+            throw new InvalidOperationException("O Vendas mudou o filtro " + option);
+    }
+
+    private static IntPtr OpenSku(string sku)
+    {
+        IntPtr products = IntPtr.Zero;
+        uint owner = 0;
+        var main = WaitForWindow(window =>
+        {
+            if (!Caption(window).EndsWith("[Produtos]", StringComparison.OrdinalIgnoreCase)) return false;
+            owner = VendasProcess(window);
+            if (owner == 0) return false;
+            var matches = VisibleControls(window).Where(item => item.Type == "TForm_Produtos" &&
+                IsWindowEnabled(item.Handle)).ToList();
+            if (matches.Count != 1) return false;
+            products = matches[0].Handle;
+            return true;
+        }, 12, "Abra a tela Produtos do Vendas e traga a janela para a frente.");
+
+        var controls = VisibleControls(products);
+        var combos = controls.Where(item => item.Type == "TComboBox" && IsWindowEnabled(item.Handle)).ToList();
+        var by = SearchCombo(combos, "(TODOS OS CAMPOS)");
+        var mode = SearchCombo(combos, "CONTENDO...");
+        var searches = controls.Where(item => item.Type == "TEdit" && item.Parent == by.Parent &&
+            item.Bounds.Left >= by.Bounds.Right && Math.Abs(item.Bounds.Top - by.Bounds.Top) <= 8 &&
+            IsWindowEnabled(item.Handle)).ToList();
+        if (searches.Count != 1) throw new InvalidOperationException("Não reconheci o campo Texto para pesquisa.");
+        var search = searches[0];
+
+        SelectFilter(by, "CÓDIGO");
+        SelectFilter(mode, "IGUAL A...");
+        Write(search.Handle, sku);
+        if (Read(search.Handle) != sku || GetForegroundWindow() != main)
+            throw new InvalidOperationException("A pesquisa não ficou no SKU solicitado.");
+        Send(search.Handle, Character, '\r', IntPtr.Zero);
+
+        var grids = VisibleControls(products).Where(item => item.Type == "TDBGrid" &&
+            item.Bounds.Top > search.Bounds.Bottom && IsWindowEnabled(item.Handle))
+            .OrderBy(item => item.Bounds.Top).ToList();
+        if (grids.Count == 0 || GetForegroundWindow() != main)
+            throw new InvalidOperationException("O Vendas não mostrou a grade de resultado da pesquisa.");
+
+        var grid = grids[0];
+        int rowY = (search.Bounds.Bottom - search.Bounds.Top) * 4 / 3;
+        if (grid.Bounds.Bottom - grid.Bounds.Top <= rowY)
+            throw new InvalidOperationException("A grade não tem espaço visível para um resultado.");
+        var point = new IntPtr((rowY << 16) | 25);
+        foreach (uint message in new[] { LeftDown, LeftUp, LeftDoubleClick, LeftUp })
+        {
+            if (!PostMessage(grid.Handle, message, new IntPtr(message == LeftUp ? 0 : 1), point))
+                throw new InvalidOperationException("Não foi possível abrir o resultado da pesquisa.");
+        }
+
+        var product = WaitForWindow(window => ClassName(window) == "TCad_Produtos" && VendasProcess(window) == owner,
+            5, "A pesquisa não abriu um cadastro de produto.");
+        var productControls = VisibleControls(product);
+        var tabs = ProductTabs(productControls, product);
+        if (Query(tabs, GetSelectedTab) != 0) Send(tabs, SelectTabWithFocus, 0, IntPtr.Zero);
+        if (Query(tabs, GetSelectedTab) != 0) throw new InvalidOperationException("Não reconheci Dados principais.");
+        var code = VisibleControls(product).Where(item => item.Type == "TJvValidateEdit")
+            .OrderBy(item => item.Bounds.Top).ThenBy(item => item.Bounds.Left).FirstOrDefault();
+        if (code == null || Read(code.Handle).Trim() != sku)
+            throw new InvalidOperationException("O código do cadastro aberto é diferente do SKU pedido. Nenhum campo foi preenchido.");
+        if (GetForegroundWindow() != product) throw new InvalidOperationException("O cadastro perdeu o foco.");
+        Send(tabs, SelectTabWithFocus, DadosSiteTab, IntPtr.Zero);
+        return product;
+    }
+
+    private static IntPtr ProductTabs(List<Control> controls, IntPtr form)
+    {
+        var tabs = controls.Where(item => item.Parent == form && (item.Type == "TPageControl" ||
+            item.Type == "SysTabControl32")).ToList();
+        if (tabs.Count != 1) throw new InvalidOperationException("Não reconheci as abas do cadastro do produto.");
+        return tabs[0].Handle;
+    }
+
     private static bool IsEdit(Control item)
     {
         return new[] { "TEdit", "TDBEdit", "TMaskEdit", "TDBMaskEdit", "Edit" }
@@ -97,24 +256,18 @@ public static class PreencherDadosSite
 
     private static Form Inspect(IntPtr window, string sku)
     {
-        uint processId;
-        GetWindowThreadProcessId(window, out processId);
-        if (processId == 0) return null;
-        using (var process = System.Diagnostics.Process.GetProcessById((int)processId))
-        {
-            if (!string.Equals(process.ProcessName, "VENDAS", StringComparison.OrdinalIgnoreCase)) return null;
-            if (!string.Equals(process.MainModule.FileName, Vendas, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("O executavel do Vendas nao esta no caminho esperado.");
-        }
-
+        if (ClassName(window) != "TCad_Produtos" || VendasProcess(window) == 0) return null;
         var controls = VisibleControls(window);
-        var tabs = controls.Where(item => item.Type == "TPageControl" || item.Type == "SysTabControl32").ToList();
-        if (tabs.Count != 1 || Query(tabs[0].Handle, GetSelectedTab) != DadosSiteTab) return null;
+        var tabs = ProductTabs(controls, window);
+        if (Query(tabs, GetSelectedTab) != DadosSiteTab) return null;
 
-        var edits = controls.Where(IsEdit).ToList();
-        var skuFields = edits.Where(item => Read(item.Handle).Trim() == sku).ToList();
-        if (skuFields.Count != 1) return null;
-        var skuField = skuFields[0];
+        var edits = controls.Where(item => IsEdit(item) && ClassName(item.Parent) == "TTabSheet")
+            .OrderBy(item => item.Bounds.Top).ThenBy(item => item.Bounds.Left).ToList();
+        if (edits.Count != 2) return null;
+        var skuField = edits[0];
+        string siteSku = Read(skuField.Handle).Trim();
+        if (siteSku.Length != 0 && siteSku != sku)
+            throw new InvalidOperationException("O SKU do site diverge do código do produto.");
         var titles = edits.Where(item => item.Parent == skuField.Parent && item.Bounds.Left >= skuField.Bounds.Right &&
             Math.Abs(item.Bounds.Top - skuField.Bounds.Top) <= 8 && IsWindowEnabled(item.Handle)).ToList();
         var memos = controls.Where(item => item.Parent == skuField.Parent && IsMemo(item) &&
@@ -124,13 +277,13 @@ public static class PreencherDadosSite
             memos[2].Bounds.Top < memos[1].Bounds.Bottom) return null;
 
         memos.Insert(0, titles[0]);
-        return new Form { Window = window, Tabs = tabs[0].Handle, Sku = skuField.Handle, Fields = memos };
+        return new Form { Window = window, Tabs = tabs, Sku = skuField.Handle, SiteSku = siteSku, Fields = memos };
     }
 
-    private static void RequireForm(Form form, string sku)
+    private static void RequireForm(Form form)
     {
         if (GetForegroundWindow() != form.Window || Query(form.Tabs, GetSelectedTab) != DadosSiteTab ||
-            Read(form.Sku).Trim() != sku || form.Fields.Any(field => !IsWindowVisible(field.Handle) ||
+            Read(form.Sku).Trim() != form.SiteSku || form.Fields.Any(field => !IsWindowVisible(field.Handle) ||
                 !IsWindowEnabled(field.Handle) || GetParent(field.Handle) != field.Parent))
             throw new InvalidOperationException("A janela, a aba ou o SKU mudou durante o preenchimento.");
     }
@@ -139,13 +292,8 @@ public static class PreencherDadosSite
     {
         if (values == null || values.Length != 4 || values.Any(string.IsNullOrWhiteSpace))
             throw new ArgumentException("O preenchimento exige quatro campos validos.");
-        var until = DateTime.UtcNow.AddSeconds(12);
-        Form form = null;
-        while (form == null && DateTime.UtcNow < until)
-        {
-            form = Inspect(GetForegroundWindow(), sku);
-            if (form == null) Thread.Sleep(250);
-        }
+        var product = OpenSku(sku);
+        var form = GetForegroundWindow() == product ? Inspect(product, sku) : null;
         if (form == null)
             throw new InvalidOperationException("Nao reconheci o SKU e os quatro campos na aba Dados SITE.");
 
@@ -155,7 +303,7 @@ public static class PreencherDadosSite
         {
             for (var index = 0; index < values.Length; index++)
             {
-                RequireForm(form, sku);
+                RequireForm(form);
                 var handle = form.Fields[index].Handle;
                 if (Read(handle) != before[index]) throw new InvalidOperationException("Um dos campos mudou antes da escrita.");
                 attempted = index;
@@ -169,7 +317,7 @@ public static class PreencherDadosSite
             if (attempted < 0) throw;
             try
             {
-                RequireForm(form, sku);
+                RequireForm(form);
                 for (var index = attempted; index >= 0; index--)
                 {
                     var handle = form.Fields[index].Handle;
