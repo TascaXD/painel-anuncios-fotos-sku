@@ -90,6 +90,8 @@ function documentedMemoryGallery(item, url) {
 }
 
 const catalogLinks = {
+  "097855209078": ["https://www.pichau.com.br/teclado-mecanico-logitech-g-g512-x-75-switch-dual-swap-branco-920-013948",
+    "https://www.kabum.com.br/produto/1051577/teclado-magnetico-mecanico-gamer-logitech-g512-x-75-hot-swappable-rapid-trigger-rgb-lightsync-pc-e-mac-layout-us-920-013948"],
   "7897013534249": ["https://www.kabum.com.br/produto/549951/bateria-elgin-alcalina-9v-cartela-com-1-cod-82158",
     "https://www.gauchadistribuidora.com.br/bateria-alcalina-9v-82158-emb1-elgin",
     "https://www.yakao.com.br/energia/bateria-alcalina/bateria-9-volts-alcalina-elgin-82158-blister-com-1-unidade/p"],
@@ -1163,6 +1165,15 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
   const identifyingTitle = gallery.title.split(/\b(?:compat[ií]vel com|compatible with|para impressora)\b/i, 1)[0];
   const directReference = Boolean(expected && [identifyingTitle, gallery.model, ...gallery.explicitCodes].map(normalizeModel)
     .some((value) => includesReference(value, expected)));
+  const whiteG512Catalog = expected === "920-013948" &&
+    /\bG512\s*X\s*75\b/i.test(catalogText) && /\bbranc[oa]\b/i.test(catalogText);
+  const keyboardIdentity = [identifyingTitle, gallery.model, ...gallery.explicitCodes].join(" ");
+  const keyboardColor = [identifyingTitle, gallery.selectedVariantColor,
+    ...gallery.descriptions.flatMap(text => [...text.matchAll(/\b(?:cor|color)\s*:\s*(branc[oa]|pret[oa]|white|black)\b/gi)].map(match => match[1]))].join(" ");
+  const whiteG512Confirmed = whiteG512Catalog && brandMatch && directReference &&
+    /\bG512\s*X\s*75\b/i.test(keyboardIdentity) && !/\bG512\s*X\s*98\b/i.test(keyboardIdentity) &&
+    !/\b(?:pret[oa]|black)\b/i.test(keyboardColor) &&
+    [...keyboardIdentity.matchAll(/\b920-\d{6}\b/g)].every(([part]) => part === expected);
   const md9Catalog = md9ConverterCatalog(item);
   const md9ModelConfirmed = md9Catalog && brandMatch && directReference &&
     /\busb\s*3(?:[.,]0)?\b/i.test(gallery.title) && /\bhdmi\b/i.test(gallery.title) &&
@@ -1211,6 +1222,7 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     fortrekReferenceSuffix(gallery.title)
   ].filter(code => code && code !== fortrekCatalogCode))] : [];
   const conflicts = officialPowerA || officialT60 || officialH500 || instaxGallery || samsungOfficial ? [] : conflictingModels(expected, declared, [gallery.title, ...descriptionEvidence].map(normalizeModel))
+    .filter(code => !(whiteG512Confirmed && /^G512$/i.test(code)))
     .filter(code => !(officialTat1139 && /^TAT1139BK\/00$/i.test(code)))
     .filter(code => !(reviewedTitle && cabinetMonitor && /^PMGZ49C240BV$/i.test(code)))
     .filter(code => !(fortrekReference && gallery.explicitCodes.includes(code) &&
@@ -1240,7 +1252,8 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
   const cableLengthMismatch = cableLength && advertisedLength && Number(cableLength) !== Number(advertisedLength);
   const variant = documentedColor || officialT60 ? {} : checkPhotoVariant(item, gallery);
   const capacity = capacityAssessment(searchPhrase(item), gallery.title, descriptionEvidence);
-  const incompatible = cabinetMonitor && !black240Monitor ? "A fonte não confirma o monitor preto de 49″ e 240 Hz." :
+  const incompatible = whiteG512Catalog && !whiteG512Confirmed ? "A fonte precisa confirmar o Logitech G512 X75 branco, referência 920-013948." :
+    cabinetMonitor && !black240Monitor ? "A fonte não confirma o monitor preto de 49″ e 240 Hz." :
     md9Catalog && !md9ModelConfirmed ? "A fonte não confirma o conversor MD9 9462 USB 3.0 para HDMI." :
     elginCatalog && !elginModelConfirmed ? "A fonte não confirma a bateria alcalina Elgin 9 V 82158 avulsa." :
     alternateFortrekCodes.length ? `A referência Fortrek diverge: ${fortrekCatalogCode} no Shopify e ${alternateFortrekCodes.join(", ")} na fonte.` :
@@ -1271,7 +1284,8 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
   const documentedPartNumber = crossCheck && expected?.toUpperCase() === documentedDuley.reference &&
     identify(gallery.url)?.key === identify(documentedDuley.pages[0]).key &&
     conflicts.length && conflicts.every((code) => code.toUpperCase() === documentedDuley.partNumber);
-  const documentedReason = md9ModelConfirmed || elginModelConfirmed ? `Referência ${expected} · ${item.vendor || (md9Catalog ? "MD9" : "Elgin")}` :
+  const documentedReason = whiteG512Confirmed ? "Referência 920-013948 · Logitech G512 X75 branco" :
+    md9ModelConfirmed || elginModelConfirmed ? `Referência ${expected} · ${item.vendor || (md9Catalog ? "MD9" : "Elgin")}` :
     reviewedTitle ? "Modelo e variante conferidos no título da fonte" : officialPowerA ? `Referência ${confirmedAlternate ? alternate.official : listedPowerA} confirmada pela PowerA` :
     officialT60 ? "Modelo T60 confirmado pela Creative" : officialH500 ? `Referência ${lenovoH500.reference} confirmada pela Lenovo` :
     dualCharger ? `Referência ${vinikDualCharger.model} · USB-A e USB-C` :

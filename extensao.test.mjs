@@ -8,6 +8,29 @@ import { readLimitedBytes } from "./extensao/response-limits.js";
 import { identify, imageIdentity, loadGallery, validateGallery } from "./extensao/sources.js";
 import { replaceBlackBackdrop } from "./extensao/photos.js";
 
+test("58175 usa a referência da descrição e rejeita G512 X98, versões pretas e família sem variante", () => {
+  const item = { sku: "58175", vendor: "LOGITECH", barcode: "097855209078",
+    title: "TECLADO GAMER LOGITECH MECANICO/MAGNETICO G512 X 75 DUAL SWAP BRA",
+    description: "TECLADO GAMER LOGITECH G G512 X75 BRANCO - 920-013948. Também disponível no tamanho 98." };
+  assert.equal(productReference(item), "920-013948");
+  const white = { source: "Pichau", url: "https://www.pichau.com.br/teclado-logitech-g512-x75-branco",
+    title: "Teclado Logitech G G512 X 75%, Switch Dual Swap, Branco, 920-013948",
+    explicitCodes: ["920-013948"], descriptions: [], photos: ["https://example.com/white.jpg"] };
+  const gallery = validateGallery(white, item, true);
+  assert.equal(gallery.identityConflict, false);
+  assert.equal(gallery.directReference, true);
+  for (const candidate of [
+    { ...white, title: white.title.replace("75%", "98%") },
+    { ...white, title: white.title.replace("Branco", "Preto") },
+    { ...white, descriptions: ["Cor: Preto"] },
+    { ...white, explicitCodes: ["920-013947"] },
+    { ...white, title: "Teclado Logitech G512", explicitCodes: [], barcode: item.barcode }
+  ]) {
+    assert.throws(() => validateGallery(candidate, item, true), /920-013948/);
+    assert.equal(validateGallery(candidate, item, false).identityConflict, true);
+  }
+});
+
 const angleCases = [
   ["58546", "TAQ2000"], ["39781", "MP300G"], ["58384", "86955"], ["58380", "86954"],
   ["58547", "TAT1139BK"], ["24615", "BO193"], ["58430", "HSC408U32C4-8G"],

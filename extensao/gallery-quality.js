@@ -3,6 +3,7 @@ import { productBounds, replaceBlackBackdrop, whitePhotoSample } from "./photos.
 import { loadPhotoBitmap } from "./image-loader.js";
 
 export const minimumPhotoSize = 150;
+export const photoDeduplicationVersion = 2;
 
 export function galleryConfidence(gallery, { hasCatalogPhotos = false, barcode = "" } = {}) {
   if (gallery?.fromShopifyCatalog || (!gallery?.photos?.length && hasCatalogPhotos)) {
@@ -45,31 +46,54 @@ async function sha256(bytes) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function alignedProduct(bitmap) {
+  const size = 300;
+  const sample = new OffscreenCanvas(size, size).getContext("2d", { willReadFrequently: true });
+  sample.fillStyle = "white";
+  sample.fillRect(0, 0, size, size);
+  sample.imageSmoothingQuality = "high";
+  sample.drawImage(bitmap, 0, 0, size, size);
+  const { data } = sample.getImageData(0, 0, size, size);
+  let left = size, top = size, right = -1, bottom = -1;
+  let darkPixels = 0;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      if (Math.min(data[i], data[i + 1], data[i + 2]) >= 165) continue;
+      left = Math.min(left, x);
+      top = Math.min(top, y);
+      right = Math.max(right, x);
+      bottom = Math.max(bottom, y);
+      darkPixels++;
+    }
+  }
+  const width = right - left + 1, height = bottom - top + 1;
+  const hasContrast = width >= 12 && height >= 12 && darkPixels >= width * height * .04;
+  const bounds = hasContrast ? { x: left, y: top, width, height } : productBounds(bitmap);
+  const productWidth = hasContrast ? width * bitmap.width / size : bounds.width;
+  const productHeight = hasContrast ? height * bitmap.height / size : bounds.height;
+  const aligned = new OffscreenCanvas(80, 80).getContext("2d", { willReadFrequently: true });
+  aligned.fillStyle = "white";
+  aligned.fillRect(0, 0, 80, 80);
+  aligned.imageSmoothingQuality = "high";
+  aligned.drawImage(hasContrast ? sample.canvas : bitmap, bounds.x, bounds.y, bounds.width, bounds.height, 3, 3, 74, 74);
+  return { pixels: aligned.getImageData(0, 0, 80, 80).data, ratio: productWidth / productHeight,
+    area: productWidth * productHeight, hasContrast };
+}
+
 async function photoFingerprint(url, signal) {
   const { bitmap, bytes, format } = await loadPhotoBitmap(url, { signal });
   try {
     const { width, height } = bitmap;
-    const preview = new OffscreenCanvas(80, 80).getContext("2d", { willReadFrequently: true });
-    preview.imageSmoothingQuality = "high";
-    preview.fillStyle = "white";
-    preview.fillRect(0, 0, 80, 80);
-    preview.drawImage(bitmap, 0, 0, 80, 80);
-    const pixels = preview.getImageData(0, 0, 80, 80).data;
-    const bounds = productBounds(bitmap);
-    let aligned;
-    if (bounds.width < width || bounds.height < height) {
-      preview.fillRect(0, 0, 80, 80);
-      preview.drawImage(bitmap, bounds.x, bounds.y, bounds.width, bounds.height, 3, 3, 74, 74);
-      aligned = { pixels: preview.getImageData(0, 0, 80, 80).data, ratio: bounds.width / bounds.height };
-    }
+    const aligned = alignedProduct(bitmap);
     // Keep memory bounded for exceptionally large images.
     if (width * height > 16_000_000) {
-      return { width, height, pixels, aligned, format, exact: "file:" + await sha256(bytes) };
+      return { width, height, aligned, format, exact: "file:" + await sha256(bytes) };
     }
     const context = new OffscreenCanvas(width, height).getContext("2d", { willReadFrequently: true });
     context.drawImage(bitmap, 0, 0);
     const { data } = context.getImageData(0, 0, width, height);
-    return { width, height, pixels, aligned, format, exact: width + "x" + height + ":" + await sha256(data) };
+    return { width, height, aligned, format, exact: width + "x" + height + ":" + await sha256(data) };
   } finally {
     bitmap.close();
   }
@@ -77,10 +101,13 @@ async function photoFingerprint(url, signal) {
 
 function sameAlignedPhoto(first, second) {
   if (!first || !second || Math.max(first.ratio / second.ratio, second.ratio / first.ratio) > 1.045) return false;
+  if (first.hasContrast !== second.hasContrast) return false;
   const area = 76 * 76;
+  const maximumDifference = (first.hasContrast ? 14 : 3) * area * 3;
+  const maximumChanged = (first.hasContrast ? .18 : .06) * area;
   for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
-    let difference = 0, changed = 0;
-    for (let y = 2; y < 78 && difference <= 14 * area * 3 && changed <= .18 * area; y++) {
+    let difference = 0, changed = 0, signal = 0;
+    for (let y = 2; y < 78 && difference <= maximumDifference && changed <= maximumChanged; y++) {
       for (let x = 2; x < 78; x++) {
         const red = (y * 80 + x) * 4;
         const other = ((y + dy) * 80 + x + dx) * 4;
@@ -88,10 +115,15 @@ function sameAlignedPhoto(first, second) {
         const dg = Math.abs(first.pixels[red + 1] - second.pixels[other + 1]);
         const db = Math.abs(first.pixels[red + 2] - second.pixels[other + 2]);
         difference += dr + dg + db;
+        if (!first.hasContrast) {
+          signal += 1530 - first.pixels[red] - first.pixels[red + 1] - first.pixels[red + 2] -
+            second.pixels[other] - second.pixels[other + 1] - second.pixels[other + 2];
+        }
         if (Math.max(dr, dg, db) > 23) changed++;
       }
     }
-    if (difference <= 14 * area * 3 && changed <= .18 * area) return true;
+    if (difference <= maximumDifference && changed <= maximumChanged &&
+      (first.hasContrast || difference <= signal * .13)) return true;
   }
   return false;
 }
@@ -99,27 +131,27 @@ function sameAlignedPhoto(first, second) {
 function samePhotoVersion(first, second) {
   if (!first || !second) return false;
   if (first.exact === second.exact) return true;
-  const sameDimensions = first.width === second.width && first.height === second.height;
-  if (sameDimensions && first.format === second.format) return sameAlignedPhoto(first.aligned, second.aligned);
-  const ratio = first.width * second.height / (first.height * second.width);
-  if (Math.abs(ratio - 1) > 0.015) return false;
-  let totalDifference = 0;
-  let changedPixels = 0;
-  for (let offset = 0; offset < first.pixels.length; offset += 4) {
-    let pixelDifference = 0;
-    for (let channel = 0; channel < 4; channel++) {
-      const difference = Math.abs(first.pixels[offset + channel] - second.pixels[offset + channel]);
-      pixelDifference = Math.max(pixelDifference, difference);
-      totalDifference += difference;
+  return sameAlignedPhoto(first.aligned, second.aligned);
+}
+
+function finishDeduplication(gallery, photos, duplicates) {
+  const selected = new Set(photos);
+  const diagnostics = new Map((gallery.photoDiagnostics || []).map(photo => [photo.url, photo]));
+  if (diagnostics.size) {
+    for (const url of photos) if (!diagnostics.has(url)) diagnostics.set(url, { url });
+    for (const [url, photo] of diagnostics) {
+      const status = selected.has(url) ? "Exibida" : duplicates.has(url) ? "Duplicada" :
+        photo.status === "Exibida" || photo.status === "Melhor cópia do ângulo" ? "Fundo não selecionado" : photo.status;
+      diagnostics.set(url, { ...photo, status });
     }
-    if (pixelDifference > 20) changedPixels++;
   }
-  return totalDifference / first.pixels.length <= 2 && changedPixels / (first.pixels.length / 4) <= 0.02;
+  return { ...gallery, photos, photoDiagnostics: [...diagnostics.values()],
+    duplicatePhotos: Object.fromEntries(duplicates), photoDeduplicationVersion };
 }
 
 export async function deduplicateGallery(gallery, signal) {
   const urls = [...new Set(gallery.photos)];
-  if (urls.length < 2) return { ...gallery, photos: urls };
+  if (urls.length < 2) return finishDeduplication(gallery, urls, new Map());
   const images = [];
   for (let offset = 0; offset < urls.length; offset += 3) {
     signal?.throwIfAborted();
@@ -128,7 +160,7 @@ export async function deduplicateGallery(gallery, signal) {
     signal?.throwIfAborted();
     for (const [index, url] of batch.entries()) images.push({ url, index: offset + index, fingerprint: keys[index] });
   }
-  const area = ({ fingerprint }) => fingerprint ? fingerprint.width * fingerprint.height : 0;
+  const area = ({ fingerprint }) => fingerprint?.aligned.area || 0;
   const isPng = ({ fingerprint }) => Number(fingerprint?.format === "image/png");
   images.sort((a, b) => area(b) - area(a) || isPng(b) - isPng(a) || a.index - b.index);
   const groups = [];
@@ -143,7 +175,7 @@ export async function deduplicateGallery(gallery, signal) {
     }
   }
   groups.sort((a, b) => a.index - b.index);
-  return { ...gallery, photos: groups.map(({ url }) => url), duplicatePhotos: Object.fromEntries(duplicates), mixedFormatChecked: true };
+  return finishDeduplication(gallery, groups.map(({ url }) => url), duplicates);
 }
 
 async function measurePhoto(url, signal, compareOfficial = false) {
@@ -288,11 +320,6 @@ export async function chooseGallery(galleries, signal, catalogPhotos = [], { pre
   }
   const gallery = await deduplicateGallery(winner.gallery, signal);
   const declared = new Set((gallery.officialPhotos || []).map(url => imageIdentity(new URL(url))));
-  for (const photo of gallery.photoDiagnostics || []) {
-    if (gallery.photos.includes(photo.url)) photo.status = "Exibida";
-    else if (Object.hasOwn(gallery.duplicatePhotos || {}, photo.url)) photo.status = "Duplicada";
-    else if (photo.status === "Melhor cópia do ângulo") photo.status = "Fundo não selecionado";
-  }
   if (!gallery.identityConflict && gallery.photos.every((url) => declared.has(imageIdentity(new URL(url))))) {
     gallery.officialGallerySource = gallery.source;
   } else if (compareOfficial && !gallery.identityConflict) {

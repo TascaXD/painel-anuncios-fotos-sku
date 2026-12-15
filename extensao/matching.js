@@ -17,7 +17,7 @@ const brands = {
   Brinox: /\bbrinox\b/, Tramontina: /\btramontina\b/, Mallory: /\bmallory\b/, Fibracem: /\bfibracem\b/,
   MD9: /\bmd9\b/, PowerA: /\bpower\s*a\b/, 'Lian Li': /\blian\s*li\b/, Sandisk: /\bsan\s*disk\b/,
   BringIT: /\bbring\s*it\b/, Vinik: /\bvinik\b/, Maxprint: /\bmax\s*print\b/, Panasonic: /\bpanasonic\b/,
-  Gshield: /\bg\s*shield\b/, "3M": /\b3m\b/, Epson: /\bepson\b/, Canon: /\bcanon\b/, Elgin: /\belgin\b/
+  Gshield: /\bg\s*shield\b/, "3M": /\b3m\b/, Epson: /\bepson\b/, Canon: /\bcanon\b/, Elgin: /\belgin\b/, Logitech: /\blogitech\b/
 };
 
 export const vinikHubBarcode = "7908020917779";
@@ -247,6 +247,11 @@ export function poweraPartFamily(code) {
 export function productReference(item) {
   const title = searchPhrase(item);
   const brandTitle = [item.vendor, title].join(" ");
+  if (/\blogitech\b/i.test(brandTitle) && /\bG512\b/i.test(title)) {
+    const opening = String(item.description || "").slice(0, 180).split(/\r?\n/, 1)[0];
+    const part = [title, opening].map(text => /\b920-\d{6}\b/.exec(text)?.[0]).find(Boolean);
+    if (part) return part;
+  }
   if (/\bfortrek\b/i.test(brandTitle)) {
     const model = item.title?.match(/(?:[-–—]\s*|\()(\d{5})\)?\s*$/)?.[1];
     if (model && !references(title).length) return model;

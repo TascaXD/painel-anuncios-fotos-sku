@@ -2,7 +2,7 @@ import { lookupPublicSku } from "./syma-catalog.js";
 import { applyCatalog, assignTitle, buildCatalog, mergeCatalogs } from "./catalogo.js";
 import { includesReference, isVinikHub, poweraPartFamily, poweraPartNumber, productReference, sameBarcode, searchBarcode, searchPhrase, variantConflict } from "./matching.js";
 import { catalogWarnings, confirmPartNumbers, extractProductGallery, findSources, discoverMoreSources, identify, imageIdentity, loadGallery, validateGallery } from "./sources.js";
-import { chooseGallery, deduplicateGallery, galleryConfidence, minimumPhotoSize } from "./gallery-quality.js";
+import { chooseGallery, deduplicateGallery, galleryConfidence, minimumPhotoSize, photoDeduplicationVersion } from "./gallery-quality.js";
 import { downloadPhoto, photoPreview, toJpeg } from "./photos.js";
 import { kabumPhotoKey } from "./kabum.js";
 
@@ -33,13 +33,13 @@ let updatingCatalog = false;
 let bulkDownloading = false;
 const elements = new Map();
 const jobs = new Map();
-const searchVersion = 37;
+const searchVersion = 38;
 const angleRetests = new Set(["58546", "39781", "58384", "58380", "58547", "24615", "58430", "58431", "11983"]);
 const numericReferenceChecks = new Set(["20899", "57615"]);
 const updatedSkuChecks = new Set(["58387", "20440"]);
 const revisedSkuChecks = new Set(["39781", "58387", "20440", "58532"]);
 const previousSkuChecks = new Set(["58390", "58396", "58520", ...revisedSkuChecks]);
-const galleryValidationVersion = 17;
+const galleryValidationVersion = 18;
 const statusBySku = new Map();
 let workers = 0;
 const previewCache = new Map();
@@ -541,9 +541,7 @@ function setGallery(item, gallery) {
 async function reviewSavedPhotoCopies(items) {
   for (const item of items) {
     const gallery = item.gallery;
-    if (!galleryReady(item) || gallery.mixedFormatChecked || jobs.has(item.sku)) continue;
-    const paths = gallery.photos.map((url) => new URL(url).pathname);
-    if (!paths.some((path) => /\.jpe?g$/i.test(path)) || !paths.some((path) => /\.png$/i.test(path))) continue;
+    if (!galleryReady(item) || gallery.photoDeduplicationVersion === photoDeduplicationVersion || jobs.has(item.sku)) continue;
     const updated = await deduplicateGallery(gallery);
     if (!state.queue.includes(item) || item.gallery !== gallery || jobs.has(item.sku)) continue;
     setGallery(item, updated);
@@ -562,7 +560,8 @@ function scheduleSearches(items = state.queue, force = false, supplement = false
       galleryReady(item) && item.gallery.photos.length;
     const refreshAngles = galleryReady(item) && !item.gallery.fromShopifyCatalog &&
       (angleRetests.has(item.sku) || galleryNeedsAngles(item.gallery));
-    const keepPrevious = (previousGalleryReady || item.searchVersion === 36 && galleryReady(item)) && !refreshAngles;
+    const keepPrevious = item.searchVersion === 37 || (previousGalleryReady ||
+      item.searchVersion === 36 && galleryReady(item)) && !refreshAngles;
     if (!force && (keepPrevious || item.searchVersion === searchVersion || (!item.title && statusBySku.has(item.sku)))) continue;
     statusBySku.delete(item.sku);
     delete item.galleryAssessment;
@@ -590,6 +589,7 @@ function pump() {
         jobs.delete(item.sku);
         renderCard(item);
         if (dialogItem === item) renderAlternatives(item);
+        reviewSavedPhotoCopies([item]).catch((error) => report(error.message));
       }
       pump();
     });
@@ -1128,6 +1128,16 @@ for (const item of state.queue) {
   if (item.titleSource === "catalog" && !item.handle) applyCatalog(item, catalog?.products);
   const reference = productReference(item);
   const gallery = item.gallery;
+  if (item.sku === "58175" && !gallery?.fromShopifyCatalog &&
+      (gallery && gallery.validationVersion < 18 || item.searchVersion === 37 && !gallery)) {
+    delete item.gallery;
+    delete item.exported;
+    item.candidates = [];
+    item.selected = [];
+    item.searchVersion = 0;
+    queueChanged = true;
+    continue;
+  }
   const needsVariantReview = gallery && (gallery.validationVersion < 15 && revisedSkuChecks.has(item.sku) ||
     gallery.validationVersion < 16 && updatedSkuChecks.has(item.sku));
   if (needsVariantReview && !gallery.fromShopifyCatalog) {

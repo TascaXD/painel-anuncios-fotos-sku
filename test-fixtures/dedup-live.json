@@ -1,0 +1,191 @@
+{
+  "39781": {
+    "duplicates": [],
+    "distinct": [
+      [
+        2,
+        3
+      ],
+      [
+        5,
+        6
+      ]
+    ],
+    "urls": {
+      "2": "https://images.tcdn.com.br/img/img_prod/1154305/mini_processador_2_velocidades_2l_300w_127v_ref_mp300g_br_black_decker_95_2_9d2cbb120b87c0d01c648360d964a8fe.png",
+      "3": "https://images.tcdn.com.br/img/img_prod/1154305/mini_processador_2_velocidades_2l_300w_127v_ref_mp300g_br_black_decker_95_3_40d7450238a613d34c9f641a3399fa03.png",
+      "5": "https://images.tcdn.com.br/img/img_prod/1154305/mini_processador_2_velocidades_2l_300w_127v_ref_mp300g_br_black_decker_95_5_fbd588958bcbed830c694f1d624b6e87.png",
+      "6": "https://images.tcdn.com.br/img/img_prod/1154305/mini_processador_2_velocidades_2l_300w_127v_ref_mp300g_br_black_decker_95_6_3010e473cf5b913141f16a18623e78ac.png"
+    }
+  },
+  "57930": {
+    "duplicates": [
+      [
+        2,
+        6
+      ],
+      [
+        3,
+        8
+      ],
+      [
+        4,
+        7
+      ]
+    ],
+    "distinct": [],
+    "urls": {
+      "2": "https://inlogstore.com.br/media/inlog/produtos/notebook-acer-travelmate-x2-14-14-wuxga-tmx214-51-50wh-intel-core-5-120u-16gb-512gb-ssd-wi-2.webp",
+      "3": "https://inlogstore.com.br/media/inlog/produtos/notebook-acer-travelmate-x2-14-14-wuxga-tmx214-51-50wh-intel-core-5-120u-16gb-512gb-ssd-wi-3.webp",
+      "4": "https://inlogstore.com.br/media/inlog/produtos/notebook-acer-travelmate-x2-14-14-wuxga-tmx214-51-50wh-intel-core-5-120u-16gb-512gb-ssd-wi-4.webp",
+      "6": "https://images.kabum.com.br/produtos/fotos/sync_mirakl/1091957/xlarge/Notebook-Acer-Travelmate-X2-14-Tmx214-51-50wh-Core-5-120u-16gb-512gb_1794505458.jpg",
+      "7": "https://images.kabum.com.br/produtos/fotos/sync_mirakl/1091957/xlarge/Notebook-Acer-Travelmate-X2-14-Tmx214-51-50wh-Core-5-120u-16gb-512gb_1794505459.jpg",
+      "8": "https://images.kabum.com.br/produtos/fotos/sync_mirakl/1091957/xlarge/Notebook-Acer-Travelmate-X2-14-Tmx214-51-50wh-Core-5-120u-16gb-512gb_1794505460.jpg"
+    }
+  },
+  "58276": {
+    "duplicates": [
+      [
+        1,
+        3
+      ],
+      [
+        2,
+        4
+      ]
+    ],
+    "distinct": [],
+    "urls": {
+      "1": "https://inlogstore.com.br/media/inlog/produtos/cartao-de-memoria-micro-sdhc-lexar-high-performance-64gb-lms0633064g-bnnng-1.webp",
+      "2": "https://inlogstore.com.br/media/inlog/produtos/cartao-de-memoria-micro-sdhc-lexar-high-performance-64gb-lms0633064g-bnnng-2.webp",
+      "3": "https://media.pichau.com.br/media/catalog/product/cache/74c1057f7991b4edb2bc7bdaa94de933/l/m/lms0633064g-bnnng.jpg",
+      "4": "https://media.pichau.com.br/media/catalog/product/cache/74c1057f7991b4edb2bc7bdaa94de933/l/m/lms0633064g-bnnng1.jpg"
+    }
+  },
+  "58380": {
+    "duplicates": [
+      [
+        1,
+        12
+      ],
+      [
+        1,
+        13
+      ]
+    ],
+    "distinct": [
+      [
+        6,
+        7
+      ]
+    ],
+    "urls": {
+      "1": "https://static.mundomax.com.br/produtos/86954/100/1.jpg",
+      "6": "https://static.mundomax.com.br/produtos/86954/100/8.jpg",
+      "7": "https://static.mundomax.com.br/produtos/86954/100/9.jpg",
+      "12": "https://images.kabum.com.br/produtos/fotos/1022150/mousepad-gamer-fortrek-quickglass-pro-grande-450x400mm-superficie-com-infusao-de-vidro-base-antiderrapante-preto-86954_1777985527_gg.jpg",
+      "13": "https://media.pichau.com.br/media/catalog/product/cache/74c1057f7991b4edb2bc7bdaa94de933/8/6/86954.jpg"
+    }
+  },
+  "58384": {
+    "duplicates": [
+      [
+        1,
+        9
+      ]
+    ],
+    "distinct": [],
+    "urls": {
+      "1": "https://static.mundomax.com.br/produtos/86955/100/1.jpg",
+      "9": "https://media.pichau.com.br/media/catalog/product/cache/74c1057f7991b4edb2bc7bdaa94de933/8/6/869553.jpg"
+    }
+  },
+  "58441": {
+    "duplicates": [
+      [
+        2,
+        9
+      ],
+      [
+        3,
+        15
+      ],
+      [
+        4,
+        14
+      ],
+      [
+        5,
+        12
+      ],
+      [
+        6,
+        11
+      ],
+      [
+        7,
+        13
+      ]
+    ],
+    "distinct": [],
+    "urls": {
+      "2": "https://m.media-amazon.com/images/I/314XUob-PBL._AC_SL1000_.jpg",
+      "3": "https://m.media-amazon.com/images/I/51XbzXvPxNL._AC_SL1000_.jpg",
+      "4": "https://m.media-amazon.com/images/I/51ol37T2gBL._AC_SL1000_.jpg",
+      "5": "https://m.media-amazon.com/images/I/51RdMq4HvSL._AC_SL1000_.jpg",
+      "6": "https://m.media-amazon.com/images/I/51+r3L0Yu-L._AC_SL1000_.jpg",
+      "7": "https://m.media-amazon.com/images/I/61KRBiTPryL._AC_SL1000_.jpg",
+      "9": "https://m.media-amazon.com/images/I/312lRwdmUjL._AC_SL1000_.jpg",
+      "11": "https://m.media-amazon.com/images/I/51pwycBr6LL._AC_SL1000_.jpg",
+      "12": "https://m.media-amazon.com/images/I/51XXAxKIbML._AC_SL1000_.jpg",
+      "13": "https://m.media-amazon.com/images/I/51c21nPeAQL._AC_SL1000_.jpg",
+      "14": "https://m.media-amazon.com/images/I/51Wx9jiZj+L._AC_SL1000_.jpg",
+      "15": "https://m.media-amazon.com/images/I/51SqHn+4KvL._AC_SL1000_.jpg"
+    }
+  },
+  "58547": {
+    "duplicates": [
+      [
+        1,
+        3
+      ],
+      [
+        2,
+        7
+      ]
+    ],
+    "distinct": [
+      [
+        5,
+        6
+      ]
+    ],
+    "urls": {
+      "1": "https://m.media-amazon.com/images/I/41zUAqrxZPL._AC_SL1000_.jpg",
+      "2": "https://m.media-amazon.com/images/I/31mioEHqYTL._AC_.jpg",
+      "3": "https://images.philips.com/is/image/philipsconsumer/tpv_87914?$png$&wid=1600&hei=1600&fit=constrain",
+      "5": "https://images.philips.com/is/image/philipsconsumer/tpv_87896?$png$&wid=1600&hei=1600&fit=constrain",
+      "6": "https://images.philips.com/is/image/philipsconsumer/tpv_87897?$png$&wid=1600&hei=1600&fit=constrain",
+      "7": "https://images.philips.com/is/image/philipsconsumer/tpv_87912?$png$&wid=1600&hei=1600&fit=constrain"
+    }
+  },
+  "58584": {
+    "duplicates": [
+      [
+        3,
+        5
+      ]
+    ],
+    "distinct": [
+      [
+        3,
+        4
+      ]
+    ],
+    "urls": {
+      "3": "https://inlogstore.com.br/media/inlog/produtos/pen-drive-lexar-jump-drive-64gb-preto-ljdv40-64gab-3.webp",
+      "4": "https://images.kabum.com.br/produtos/fotos/sync_mirakl/1064331/xlarge/Pen-Drive-Lexar-Jump-Drive-64gb-Preto-Ljdv40-64gab_1797255820.jpg",
+      "5": "https://www.compumaq.com.br//loja/img/produtos/0032019.jpg"
+    }
+  }
+}

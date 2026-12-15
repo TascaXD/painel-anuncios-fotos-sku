@@ -128,25 +128,47 @@ async def main():
                 args=["--headless=new", f"--disable-extensions-except={root}", f"--load-extension={root}"],
             )
             try:
-                await browser.route("https://**/*", respond)
                 page = await browser.new_page()
                 await page.goto("chrome://extensions")
                 extension = await page.evaluate(
                     'chrome.developerPrivate.getExtensionsInfo().then(xs => xs.find(x => x.name === "Fotos por SKU").id)'
                 )
                 base = f"chrome-extension://{extension}/"
+                if os.environ.get("SKU_TEST_LIVE_PHOTOS") == "1":
+                    fixtures = json.loads(Path(__file__).with_name("test-fixtures")
+                                          .joinpath("dedup-live.json").read_text(encoding="utf-8"))
+                    await page.goto(base + "manifest.json")
+                    for sku, fixture in fixtures.items():
+                        result = await page.evaluate("""async ({ urls, duplicates, distinct }) => {
+                          const { deduplicateGallery } = await import("./gallery-quality.js");
+                          const { loadPhotoBitmap } = await import("./image-loader.js");
+                          const pairs = new Set(distinct.flat());
+                          await Promise.all([...pairs].map(async position => {
+                            const { bitmap } = await loadPhotoBitmap(urls[position]);
+                            bitmap.close();
+                          }));
+                          const gallery = await deduplicateGallery({ photos: Object.values(urls) });
+                          const representative = position => gallery.duplicatePhotos[urls[position]] || urls[position];
+                          return {
+                            missed: duplicates.filter(([a,b]) => representative(a) !== representative(b)),
+                            collapsed: distinct.filter(([a,b]) => representative(a) === representative(b))
+                          };
+                        }""", fixture)
+                        assert result == {"missed": [], "collapsed": []}, (sku, result)
+                    print("Deduplicacao com fotos reais: todos os pares e controles conferidos.")
+                await browser.route("https://**/*", respond)
                 await page.goto(base + "manifest.json")
-                await page.evaluate('''async ({ ram, photo, dryer }) => {
+                await page.evaluate('''async ({ ram, photo, rearPhoto, dryer }) => {
                   const { validateGallery } = await import("./sources.js");
                   const pending = { sku: "58439", title: "Memória 16GB DDR4 3200 Alltek Notebook",
-                    vendor: "Alltek", barcode: "7908598501288", searchVersion: 37, selected: [photo] };
+                    vendor: "Alltek", barcode: "7908598501288", searchVersion: 38, selected: [photo] };
                   pending.gallery = { ...validateGallery({ url: "https://www.kabum.com.br/produto/728212", source: "KaBuM",
-                    title: ram, descriptions: ["Conteúdo: memória 8 GB DDR4"], explicitCodes: [], photos: [photo, photo + "?second=1"] }, pending, true),
+                    title: ram, descriptions: ["Conteúdo: memória 8 GB DDR4"], explicitCodes: [], photos: [photo, rearPhoto] }, pending, true),
                     validationVersion: 13 };
                   await chrome.storage.local.set({ fotosPorSku: { queue: [
                     pending, { sku: "58437", title: dryer, vendor: "Cadence", searchVersion: 0 }
                   ] }, catalogoInicialComDescricoes: true });
-                }''', {"ram": ram, "photo": photo, "dryer": dryer})
+                }''', {"ram": ram, "photo": photo, "rearPhoto": rear_photo, "dryer": dryer})
                 variants = await page.evaluate('''async base => {
                   const { identify, loadGallery } = await import("./sources.js");
                   const item = { title: "Mouse Fortrek M123", vendor: "Fortrek" };
@@ -306,6 +328,55 @@ async def main():
                 saved = await page.evaluate('''async () => (await chrome.storage.local.get("fotosPorSku")).fotosPorSku.queue[0]''')
                 assert saved["gallery"]["manual"] and saved["gallery"]["variantApproved"]
                 assert saved["selected"] == [large_photo] and set(saved["gallery"]["photos"]) == {large_photo, rear_photo}
+                await page.evaluate("""async ({ photo, largePhoto, rearPhoto }) => {
+                  const { fotosPorSku } = await chrome.storage.local.get("fotosPorSku");
+                  const item = fotosPorSku.queue[0];
+                  item.sku = "58532";
+                  item.searchVersion = 37;
+                  item.selected = [photo];
+                  item.gallery.photos = [photo, largePhoto, rearPhoto];
+                  item.gallery.mixedFormatChecked = true;
+                  delete item.gallery.photoDeduplicationVersion;
+                  item.gallery.photoDiagnostics = [photo, largePhoto, rearPhoto].flatMap(url =>
+                    [{ url, status: "Exibida" }, { url, status: "Exibida" }]);
+                  await chrome.storage.local.set({ fotosPorSku });
+                }""", {"photo": photo, "largePhoto": large_photo, "rearPhoto": rear_photo})
+                await page.reload()
+                await expect(page.locator('[data-sku="58532"] .photo img')).to_have_count(2, timeout=25000)
+                await page.wait_for_function("""async () => (await chrome.storage.local.get("fotosPorSku"))
+                  .fotosPorSku.queue[0].gallery.photoDeduplicationVersion > 1""")
+                migrated = await page.evaluate('''async () => (await chrome.storage.local.get("fotosPorSku")).fotosPorSku.queue[0]''')
+                assert migrated["selected"] == [large_photo] and migrated["gallery"]["variantApproved"]
+                assert sum(d["status"] == "Exibida" for d in migrated["gallery"]["photoDiagnostics"]) == 2
+                assert sum(d["status"] == "Duplicada" for d in migrated["gallery"]["photoDiagnostics"]) == 1
+
+                comparisons = await page.evaluate("""async () => {
+                  const { deduplicateGallery } = await import("./gallery-quality.js");
+                  async function sample(width, height, area, type, color, alternate) {
+                    const canvas = new OffscreenCanvas(width, height);
+                    const ctx = canvas.getContext("2d");
+                    ctx.fillStyle = "white";
+                    ctx.fillRect(0, 0, width, height);
+                    const [x, y, w, h] = area;
+                    ctx.fillStyle = color;
+                    ctx.fillRect(x, y, w, h);
+                    ctx.fillStyle = color === "#252525" ? "#bb8833" : "#dedede";
+                    ctx.fillRect(x + w * (alternate ? .56 : .12), y + h * .2, w * .34, h * .56);
+                    return URL.createObjectURL(await canvas.convertToBlob({type, quality:.9}));
+                  }
+                  const cases = [];
+                  for (const color of ["#252525", "#efefef"]) {
+                    const original = await sample(440, 360, [60, 80, 300, 200], "image/webp", color, false);
+                    const larger = await sample(960, 700, [170, 145, 600, 400], "image/jpeg", color, false);
+                    const distinct = await sample(960, 700, [170, 145, 600, 400], "image/png", color, true);
+                    const photos = [original, larger, distinct];
+                    const output = await deduplicateGallery({ photos });
+                    cases.push([output.photos.length, output.duplicatePhotos[original] === larger, output.photos.includes(distinct)]);
+                    photos.forEach(url => URL.revokeObjectURL(url));
+                  }
+                  return cases;
+                }""")
+                assert comparisons == [[2, True, True], [2, True, True]], comparisons
                 print("Chromium: aprovação, descarga em lote, 403, nova fonte, variante errada, imagem genérica e URLs de variantes validados.")
             finally:
                 await browser.close()
