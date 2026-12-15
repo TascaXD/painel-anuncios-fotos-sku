@@ -185,8 +185,14 @@ public static class PreencherDadosSite
     private static int ComboItem(IntPtr combo, string text)
     {
         IntPtr result;
-        if (WriteMessage(combo, FindComboItem, new IntPtr(-1), text, 2, ControlTimeout, out result) == IntPtr.Zero)
-            throw WindowsError("Falha ao conferir um filtro da tela Produtos");
+        for (int attempt = 0; ; attempt++)
+        {
+            if (WriteMessage(combo, FindComboItem, new IntPtr(-1), text, 0, 5000, out result) != IntPtr.Zero)
+                break;
+            if (attempt >= 3 || !IsWindowVisible(combo) || GetForegroundWindow() != productsWindow)
+                throw WindowsError("Falha ao conferir um filtro da tela Produtos");
+            Thread.Sleep(500);
+        }
         // O Vendas é 32 bits. CB_ERR pode chegar como 0x00000000FFFFFFFF.
         int index = unchecked((int)result.ToInt64());
         return index >= 0 && index < Query(combo, GetComboCount) ? index : -1;
@@ -416,6 +422,14 @@ public static class PreencherDadosSite
         }, 20, save
                 ? "Gravação incerta. Confira o aviso ou cadastro aberto antes de retomar."
                 : "Não consegui voltar à lista de Produtos após a leitura.");
+        // O Vendas exibe a lista antes de terminar de atualizar a grade.
+        Thread.Sleep(save ? 1800 : 500);
+        WaitForWindow(window =>
+        {
+            IntPtr response;
+            return window == productsWindow &&
+                SendMessage(window, 0, IntPtr.Zero, IntPtr.Zero, 0, 1500, out response) != IntPtr.Zero;
+        }, 30, "A lista de Produtos ainda está ocupada após fechar o cadastro.");
     }
 
     public static void CheckStop()
