@@ -13,6 +13,7 @@ public static class PreencherDadosSite
     private const uint Command = 0x0111, Character = 0x0102;
     private const uint LeftDown = 0x0201, LeftUp = 0x0202, LeftDoubleClick = 0x0203;
     private const int DadosSiteTab = 4;
+    private const uint QueryLimitedProcessInformation = 0x1000;
     private const string Vendas = @"C:\Intersig\VENDAS.exe";
 
     [StructLayout(LayoutKind.Sequential)]
@@ -32,12 +33,18 @@ public static class PreencherDadosSite
     private static extern int GetClassName(IntPtr window, StringBuilder text, int capacity);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetWindowText(IntPtr window, StringBuilder text, int capacity);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint access, bool inherit, uint processId);
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder path, ref int length);
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(IntPtr handle);
 
-    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode)]
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr ReadMessage(IntPtr window, uint message, IntPtr parameter, StringBuilder text, uint flags, uint timeout, out IntPtr result);
-    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode)]
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr WriteMessage(IntPtr window, uint message, IntPtr parameter, string text, uint flags, uint timeout, out IntPtr result);
-    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
     private static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr parameter, IntPtr data, uint flags, uint timeout, out IntPtr result);
 
     private sealed class Control
@@ -54,11 +61,19 @@ public static class PreencherDadosSite
         public List<Control> Fields;
     }
 
+    private static InvalidOperationException WindowsError(string operation)
+    {
+        int code = Marshal.GetLastWin32Error();
+        string detail = code == 0 ? "sem código retornado pelo Windows" :
+            "erro " + code + ": " + new System.ComponentModel.Win32Exception(code).Message;
+        return new InvalidOperationException(operation + " (" + detail + ").");
+    }
+
     private static long Send(IntPtr window, uint message, int parameter, IntPtr data)
     {
         IntPtr result;
         if (SendMessage(window, message, new IntPtr(parameter), data, 2, 3000, out result) == IntPtr.Zero)
-            throw new InvalidOperationException("O Vendas não respondeu à operação.");
+            throw WindowsError("Falha ao acionar um controle do Vendas");
         return result.ToInt64();
     }
 
@@ -66,7 +81,7 @@ public static class PreencherDadosSite
     {
         IntPtr result;
         if (ReadMessage(window, message, IntPtr.Zero, null, 2, 500, out result) == IntPtr.Zero)
-            throw new InvalidOperationException("Sem acesso ao controle do Vendas. Execute o preenchedor no mesmo nivel de permissao.");
+            throw WindowsError("Falha ao consultar um controle do Vendas");
         return result.ToInt64();
     }
 
@@ -76,14 +91,16 @@ public static class PreencherDadosSite
         var value = new StringBuilder(capacity);
         IntPtr result;
         if (ReadMessage(window, GetText, new IntPtr(capacity), value, 2, 500, out result) == IntPtr.Zero)
-            throw new InvalidOperationException("Nao foi possivel ler um campo do Vendas.");
+            throw WindowsError("Falha ao ler um campo do Vendas");
         return value.ToString();
     }
 
     private static void Write(IntPtr window, string value)
     {
         IntPtr result;
-        if (WriteMessage(window, SetText, IntPtr.Zero, value, 2, 500, out result) == IntPtr.Zero || result == IntPtr.Zero)
+        if (WriteMessage(window, SetText, IntPtr.Zero, value, 2, 500, out result) == IntPtr.Zero)
+            throw WindowsError("Falha ao preencher um campo do Vendas");
+        if (result == IntPtr.Zero)
             throw new InvalidOperationException("O Vendas recusou o preenchimento de um campo.");
     }
 
@@ -123,10 +140,28 @@ public static class PreencherDadosSite
         using (var process = System.Diagnostics.Process.GetProcessById((int)processId))
         {
             if (!string.Equals(process.ProcessName, "VENDAS", StringComparison.OrdinalIgnoreCase)) return 0;
-            if (!string.Equals(process.MainModule.FileName, Vendas, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("O executável do Vendas não está no caminho esperado.");
         }
+        if (!string.Equals(ProcessPath(processId), Vendas, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("O executável do Vendas não está no caminho esperado.");
         return processId;
+    }
+
+    internal static string ProcessPath(uint processId)
+    {
+        var process = OpenProcess(QueryLimitedProcessInformation, false, processId);
+        if (process == IntPtr.Zero) throw WindowsError("Falha ao identificar o processo do Vendas");
+        try
+        {
+            var path = new StringBuilder(32768);
+            int length = path.Capacity;
+            if (!QueryFullProcessImageName(process, 0, path, ref length))
+                throw WindowsError("Falha ao consultar o caminho do Vendas");
+            return path.ToString();
+        }
+        finally
+        {
+            CloseHandle(process);
+        }
     }
 
     private static IntPtr WaitForWindow(Func<IntPtr, bool> matches, int seconds, string error)
@@ -145,7 +180,7 @@ public static class PreencherDadosSite
     {
         IntPtr result;
         if (WriteMessage(combo, FindComboItem, new IntPtr(-1), text, 2, 500, out result) == IntPtr.Zero)
-            throw new InvalidOperationException("Não foi possível conferir um filtro da tela Produtos.");
+            throw WindowsError("Falha ao conferir um filtro da tela Produtos");
         return result.ToInt64();
     }
 

@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
@@ -25,6 +26,11 @@ internal static class DadosSiteApp
             }
 
             Application.EnableVisualStyles();
+            using (var identity = WindowsIdentity.GetCurrent())
+            {
+                if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
+                    throw new InvalidOperationException("O preenchedor abriu sem permissão de administrador. Abra de novo pelo atalho e confirme a solicitação do Windows.");
+            }
             string sku = Interaction.InputBox("Digite o SKU que o app deve pesquisar na tela Produtos.", "Preenchedor Dados SITE");
             if (sku.Length == 0) return 0;
             string[] fields = Load(source, sku, null);
