@@ -3,7 +3,7 @@ import { productBounds, replaceBlackBackdrop, whitePhotoSample } from "./photos.
 import { loadPhotoBitmap } from "./image-loader.js";
 
 export const minimumPhotoSize = 150;
-export const photoDeduplicationVersion = 2;
+export const photoDeduplicationVersion = 3;
 
 export function galleryConfidence(gallery, { hasCatalogPhotos = false, barcode = "" } = {}) {
   if (gallery?.fromShopifyCatalog || (!gallery?.photos?.length && hasCatalogPhotos)) {
@@ -128,10 +128,36 @@ function sameAlignedPhoto(first, second) {
   return false;
 }
 
-function samePhotoVersion(first, second) {
+function sameMousepadTopView(first, second) {
+  if (!first.hasContrast || !second.hasContrast || Math.min(first.ratio, second.ratio) < 1.15 ||
+      Math.max(first.ratio, second.ratio) > 1.45 ||
+      Math.max(first.ratio / second.ratio, second.ratio / first.ratio) > 1.09) return false;
+
+  // A top-down shot fills the crop with one dark, neutral surface. Oblique shots
+  // and packaging leave much more of the rectangle uncovered.
+  const size = 74;
+  const darkNeutral = (pixels, offset) => {
+    const high = Math.max(pixels[offset], pixels[offset + 1], pixels[offset + 2]);
+    const low = Math.min(pixels[offset], pixels[offset + 1], pixels[offset + 2]);
+    return high <= 110 && high - low <= 28;
+  };
+  let firstSurface = 0, secondSurface = 0, sharedSurface = 0;
+  for (let y = 3; y < 77; y++) for (let x = 3; x < 77; x++) {
+    const offset = (y * 80 + x) * 4;
+    const a = darkNeutral(first.pixels, offset);
+    const b = darkNeutral(second.pixels, offset);
+    firstSurface += Number(a);
+    secondSurface += Number(b);
+    sharedSurface += Number(a && b);
+  }
+  return Math.min(firstSurface, secondSurface) >= size ** 2 * .96 && sharedSurface >= size ** 2 * .94;
+}
+
+function samePhotoVersion(first, second, allowMousepadTopView) {
   if (!first || !second) return false;
   if (first.exact === second.exact) return true;
-  return sameAlignedPhoto(first.aligned, second.aligned);
+  return sameAlignedPhoto(first.aligned, second.aligned) ||
+    (allowMousepadTopView && sameMousepadTopView(first.aligned, second.aligned));
 }
 
 function finishDeduplication(gallery, photos, duplicates) {
@@ -162,11 +188,14 @@ export async function deduplicateGallery(gallery, signal) {
   }
   const area = ({ fingerprint }) => fingerprint?.aligned.area || 0;
   const isPng = ({ fingerprint }) => Number(fingerprint?.format === "image/png");
+  const identity = [gallery.title, gallery.model].join(" ");
+  const allowMousepadTopView = !gallery.identityConflict && (gallery.referenceConfirmed || gallery.exactBarcode) &&
+    /\bfortrek\b/i.test(identity) && /\bmpg10[12]\b/i.test(identity) && /\bpret[oa]\b/i.test(identity);
   images.sort((a, b) => area(b) - area(a) || isPng(b) - isPng(a) || a.index - b.index);
   const groups = [];
   const duplicates = new Map();
   for (const image of images) {
-    const group = groups.find((entry) => samePhotoVersion(entry.fingerprint, image.fingerprint));
+    const group = groups.find((entry) => samePhotoVersion(entry.fingerprint, image.fingerprint, allowMousepadTopView));
     if (group) {
       group.index = Math.min(group.index, image.index);
       duplicates.set(image.url, group.url);

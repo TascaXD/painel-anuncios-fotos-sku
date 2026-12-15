@@ -33,6 +33,7 @@ let updatingCatalog = false;
 let bulkDownloading = false;
 const elements = new Map();
 const jobs = new Map();
+const photoReviews = new Set();
 const searchVersion = 38;
 const angleRetests = new Set(["58546", "39781", "58384", "58380", "58547", "24615", "58430", "58431", "11983"]);
 const numericReferenceChecks = new Set(["20899", "57615"]);
@@ -538,15 +539,27 @@ function setGallery(item, gallery) {
   delete item.galleryAssessment;
 }
 
-async function reviewSavedPhotoCopies(items) {
-  for (const item of items) {
-    const gallery = item.gallery;
-    if (!galleryReady(item) || gallery.photoDeduplicationVersion === photoDeduplicationVersion || jobs.has(item.sku)) continue;
+async function reviewSavedPhotoCopy(item) {
+  const gallery = item.gallery;
+  if (!state.queue.includes(item) || !galleryReady(item) ||
+      gallery.photoDeduplicationVersion === photoDeduplicationVersion || jobs.has(item.sku) || photoReviews.has(item)) return;
+  photoReviews.add(item);
+  try {
     const updated = await deduplicateGallery(gallery);
-    if (!state.queue.includes(item) || item.gallery !== gallery || jobs.has(item.sku)) continue;
+    if (!state.queue.includes(item) || item.gallery !== gallery || jobs.has(item.sku)) return;
     setGallery(item, updated);
     await save();
     renderCard(item);
+  } catch (error) {
+    report(error.message);
+  } finally {
+    photoReviews.delete(item);
+  }
+}
+
+async function reviewSavedPhotoCopies(items) {
+  for (let offset = 0; offset < items.length; offset += 3) {
+    await Promise.all(items.slice(offset, offset + 3).map(reviewSavedPhotoCopy));
   }
 }
 
@@ -589,7 +602,7 @@ function pump() {
         jobs.delete(item.sku);
         renderCard(item);
         if (dialogItem === item) renderAlternatives(item);
-        reviewSavedPhotoCopies([item]).catch((error) => report(error.message));
+        void reviewSavedPhotoCopy(item);
       }
       pump();
     });
@@ -900,6 +913,7 @@ async function replaceSource(item, url, html) {
       if (jobs.get(item.sku) === job) jobs.delete(item.sku);
       renderCard(item, dialog.open ? undefined : "[data-open-source]");
       if (dialogItem === item && dialog.open) renderAlternatives(item);
+      void reviewSavedPhotoCopy(item);
     }
   } catch (error) {
     if (error.name !== "AbortError" && dialogItem === item && dialog.open) get("#dialog-status").textContent = error.message;
@@ -947,6 +961,7 @@ async function beginDownload(item, selection, replaceExisting = overwrite.checke
     if (jobs.get(item.sku) === job) jobs.delete(item.sku);
     renderCard(item);
     scheduleSearches([item]);
+    void reviewSavedPhotoCopy(item);
   }
   return { success, large };
 }
@@ -1161,4 +1176,4 @@ for (const item of state.queue) {
 if (queueChanged) save().catch((error) => report(error.message));
 renderQueue();
 scheduleSearches();
-reviewSavedPhotoCopies([...state.queue]).catch((error) => report(error.message));
+void reviewSavedPhotoCopies([...state.queue]);

@@ -1,4 +1,72 @@
 {
+  "58387": {
+    "duplicates": [
+      [
+        1,
+        8
+      ]
+    ],
+    "distinct": [
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        3
+      ],
+      [
+        5,
+        6
+      ]
+    ],
+    "galleryMetadata": {
+      "title": "Mouse Pad Fortrek Speed MPG101 Preto",
+      "referenceConfirmed": true
+    },
+    "urls": {
+      "1": "https://static.mundomax.com.br/produtos/77414/100/1.jpg",
+      "2": "https://static.mundomax.com.br/produtos/77414/100/2.jpg",
+      "3": "https://static.mundomax.com.br/produtos/77414/100/3.jpg",
+      "5": "https://static.mundomax.com.br/produtos/77414/100/5.jpg",
+      "6": "https://static.mundomax.com.br/produtos/77414/100/6.jpg",
+      "8": "https://http2.mlstatic.com/D_852731-MLB78074511708_082024-O.webp"
+    }
+  },
+  "58388": {
+    "duplicates": [
+      [
+        1,
+        8
+      ]
+    ],
+    "distinct": [
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        3
+      ],
+      [
+        5,
+        6
+      ]
+    ],
+    "galleryMetadata": {
+      "title": "Mouse Pad Fortrek Speed MPG102 Preto",
+      "referenceConfirmed": true
+    },
+    "urls": {
+      "1": "https://static.mundomax.com.br/produtos/77415/100/1.jpg",
+      "2": "https://static.mundomax.com.br/produtos/77415/100/2.jpg",
+      "3": "https://static.mundomax.com.br/produtos/77415/100/3.jpg",
+      "5": "https://static.mundomax.com.br/produtos/77415/100/5.jpg",
+      "6": "https://static.mundomax.com.br/produtos/77415/100/6.jpg",
+      "8": "https://http2.mlstatic.com/D_875041-MLB81065758092_122024-O.jpg"
+    }
+  },
   "39781": {
     "duplicates": [],
     "distinct": [

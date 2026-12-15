@@ -139,7 +139,7 @@ async def main():
                                           .joinpath("dedup-live.json").read_text(encoding="utf-8"))
                     await page.goto(base + "manifest.json")
                     for sku, fixture in fixtures.items():
-                        result = await page.evaluate("""async ({ urls, duplicates, distinct }) => {
+                        result = await page.evaluate("""async ({ urls, duplicates, distinct, galleryMetadata }) => {
                           const { deduplicateGallery } = await import("./gallery-quality.js");
                           const { loadPhotoBitmap } = await import("./image-loader.js");
                           const pairs = new Set(distinct.flat());
@@ -147,14 +147,17 @@ async def main():
                             const { bitmap } = await loadPhotoBitmap(urls[position]);
                             bitmap.close();
                           }));
-                          const gallery = await deduplicateGallery({ photos: Object.values(urls) });
+                          const gallery = await deduplicateGallery({ ...galleryMetadata, photos: Object.values(urls) });
+                          const neutral = galleryMetadata && await deduplicateGallery({ photos: Object.values(urls) });
                           const representative = position => gallery.duplicatePhotos[urls[position]] || urls[position];
                           return {
                             missed: duplicates.filter(([a,b]) => representative(a) !== representative(b)),
-                            collapsed: distinct.filter(([a,b]) => representative(a) === representative(b))
+                            collapsed: distinct.filter(([a,b]) => representative(a) === representative(b)),
+                            relaxedWithoutIdentity: Boolean(neutral && duplicates.some(([a,b]) =>
+                              (neutral.duplicatePhotos[urls[a]] || urls[a]) === (neutral.duplicatePhotos[urls[b]] || urls[b])))
                           };
                         }""", fixture)
-                        assert result == {"missed": [], "collapsed": []}, (sku, result)
+                        assert result == {"missed": [], "collapsed": [], "relaxedWithoutIdentity": False}, (sku, result)
                     print("Deduplicacao com fotos reais: todos os pares e controles conferidos.")
                 await browser.route("https://**/*", respond)
                 await page.goto(base + "manifest.json")
@@ -339,16 +342,31 @@ async def main():
                   delete item.gallery.photoDeduplicationVersion;
                   item.gallery.photoDiagnostics = [photo, largePhoto, rearPhoto].flatMap(url =>
                     [{ url, status: "Exibida" }, { url, status: "Exibida" }]);
+                  for (const sku of ["38014", "20899"]) {
+                    const tail = structuredClone(item);
+                    tail.sku = sku;
+                    tail.gallery.photos = sku === "38014" ? [photo, largePhoto] : [photo];
+                    if (sku === "38014") tail.gallery.photoDeduplicationVersion = 2;
+                    fotosPorSku.queue.push(tail);
+                  }
                   await chrome.storage.local.set({ fotosPorSku });
                 }""", {"photo": photo, "largePhoto": large_photo, "rearPhoto": rear_photo})
                 await page.reload()
                 await expect(page.locator('[data-sku="58532"] .photo img')).to_have_count(2, timeout=25000)
-                await page.wait_for_function("""async () => (await chrome.storage.local.get("fotosPorSku"))
-                  .fotosPorSku.queue[0].gallery.photoDeduplicationVersion > 1""")
+                for _ in range(100):
+                    versions = await page.evaluate("""async () => (await chrome.storage.local.get("fotosPorSku"))
+                      .fotosPorSku.queue.map(item => item.gallery.photoDeduplicationVersion)""")
+                    if versions == [3, 3, 3]:
+                        break
+                    await asyncio.sleep(.15)
+                assert versions == [3, 3, 3], versions
                 migrated = await page.evaluate('''async () => (await chrome.storage.local.get("fotosPorSku")).fotosPorSku.queue[0]''')
                 assert migrated["selected"] == [large_photo] and migrated["gallery"]["variantApproved"]
                 assert sum(d["status"] == "Exibida" for d in migrated["gallery"]["photoDiagnostics"]) == 2
                 assert sum(d["status"] == "Duplicada" for d in migrated["gallery"]["photoDiagnostics"]) == 1
+                tail = await page.evaluate('''async () => (await chrome.storage.local.get("fotosPorSku"))
+                  .fotosPorSku.queue.slice(1).map(item => [item.sku, item.selected, item.gallery.photos])''')
+                assert tail == [["38014", [large_photo], [large_photo]], ["20899", [photo], [photo]]]
 
                 comparisons = await page.evaluate("""async () => {
                   const { deduplicateGallery } = await import("./gallery-quality.js");
