@@ -21,6 +21,7 @@ public static class PreencherDadosSite
     private delegate bool EnumWindowsCallback(IntPtr window, IntPtr parameter);
 
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr window);
     [DllImport("user32.dll")] private static extern int GetDlgCtrlID(IntPtr window);
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr parameter, IntPtr data);
@@ -229,12 +230,17 @@ public static class PreencherDadosSite
         return matches[0];
     }
 
+    private static IntPtr productsWindow;
+
     private static IntPtr OpenSku(string sku)
     {
         IntPtr products = IntPtr.Zero;
         uint owner = 0;
+        if (productsWindow != IntPtr.Zero && GetForegroundWindow() != productsWindow)
+            throw new InvalidOperationException("A tela Produtos perdeu o foco. Confira a janela do Vendas.");
         var main = WaitForWindow(window =>
         {
+            if (productsWindow != IntPtr.Zero && window != productsWindow) return false;
             if (!Caption(window).EndsWith("[Produtos]", StringComparison.OrdinalIgnoreCase)) return false;
             owner = VendasProcess(window);
             if (owner == 0) return false;
@@ -245,6 +251,8 @@ public static class PreencherDadosSite
             return true;
         }, 12, "Abra a tela Produtos do Vendas e traga a janela para a frente.");
 
+        productsWindow = main;
+        CheckStop();
         var controls = VisibleControls(products);
         var combos = controls.Where(item => item.Type == "TComboBox" || item.Type == "ComboBox").ToList();
         string[] codeOptions = { "CÓDIGO", "CODIGO" };
@@ -347,14 +355,54 @@ public static class PreencherDadosSite
             throw new InvalidOperationException("A janela, a aba ou o SKU mudou durante o preenchimento.");
     }
 
-    public static void Fill(string sku, string[] values)
+    private static Form OpenForm(string sku)
     {
-        if (values == null || values.Length != 4 || values.Any(string.IsNullOrWhiteSpace))
-            throw new ArgumentException("O preenchimento exige quatro campos validos.");
         var product = OpenSku(sku);
         var form = GetForegroundWindow() == product ? Inspect(product, sku) : null;
         if (form == null)
             throw new InvalidOperationException("Nao reconheci o SKU e os quatro campos na aba Dados SITE.");
+        RequireForm(form);
+        return form;
+    }
+
+    private static bool Matches(Form form, string[] values)
+    {
+        RequireForm(form);
+        return form.Fields.Select(field => Normalize(Read(field.Handle)))
+            .SequenceEqual(values.Select(Normalize));
+    }
+
+    private static void Finish(Form form, bool save)
+    {
+        uint owner;
+        GetWindowThreadProcessId(form.Window, out owner);
+        RequireForm(form);
+        // Atalhos dos botões &Gravar e &Cancelar de TCad_Produtos.
+        System.Windows.Forms.SendKeys.SendWait(save ? "%g" : "%c");
+        WaitForWindow(window => window == productsWindow && !IsWindowVisible(form.Window) &&
+            Caption(window).EndsWith("[Produtos]", StringComparison.OrdinalIgnoreCase) &&
+            VendasProcess(window) == owner, 10, save
+                ? "Gravação incerta. Confira o aviso ou cadastro aberto antes de retomar."
+                : "Não consegui voltar à lista de Produtos após a leitura.");
+    }
+
+    public static void CheckStop()
+    {
+        if ((GetAsyncKeyState(0x1B) & 0x8000) != 0)
+            throw new OperationCanceledException("Fila interrompida com Esc.");
+    }
+
+    public static string Fill(string sku, string[] values, bool save = false)
+    {
+        if (values == null || values.Length != 4 || values.Any(string.IsNullOrWhiteSpace))
+            throw new ArgumentException("O preenchimento exige quatro campos validos.");
+        CheckStop();
+        var form = OpenForm(sku);
+        if (save && Matches(form, values))
+        {
+            Finish(form, false);
+            return "Já conferido, campos idênticos";
+        }
 
         var before = form.Fields.Select(field => Read(field.Handle)).ToArray();
         int attempted = -1;
@@ -394,6 +442,23 @@ public static class PreencherDadosSite
                     error.Message + " " + restoreError.Message, error);
             }
             throw new InvalidOperationException("Preenchimento interrompido e campos restaurados. " + error.Message, error);
+        }
+        if (!save) return "Aberto para revisão";
+        CheckStop();
+        if (!Matches(form, values))
+            throw new InvalidOperationException("Os campos mudaram antes da gravação.");
+        Finish(form, true);
+        try
+        {
+            var saved = OpenForm(sku);
+            if (!Matches(saved, values))
+                throw new InvalidOperationException("Os campos reabertos diferem do painel.");
+            Finish(saved, false);
+            return "Gravado e conferido";
+        }
+        catch (Exception error)
+        {
+            throw new InvalidOperationException("Gravação enviada, confira o SKU. " + error.Message, error);
         }
     }
 

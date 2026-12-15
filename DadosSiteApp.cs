@@ -6,7 +6,8 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
-using Microsoft.VisualBasic;
+using System.Collections.Generic;
+using System.Threading;
 
 internal static class DadosSiteApp
 {
@@ -31,17 +32,16 @@ internal static class DadosSiteApp
                 if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
                     throw new InvalidOperationException("O preenchedor abriu sem permissão de administrador. Abra de novo pelo atalho e confirme a solicitação do Windows.");
             }
-            string sku = Interaction.InputBox("Digite o SKU que o app deve pesquisar na tela Produtos.", "Preenchedor Dados SITE");
-            if (sku.Length == 0) return 0;
-            string[] fields = Load(source, sku, null);
-            string message = "SKU " + sku + "\n" + fields[0] +
-                "\n\nO app vai pesquisar o SKU e preencher a aba Dados SITE para conferência." +
-                "\nAo clicar em OK, volte à tela Produtos em até 12 segundos.";
-            if (MessageBox.Show(message, "Preenchedor Dados SITE", MessageBoxButtons.OKCancel) != DialogResult.OK)
-                return 0;
-
-            PreencherDadosSite.Fill(sku, fields);
-            MessageBox.Show("Quatro campos preenchidos e conferidos. Revise o formulário antes de gravar.", "SKU " + sku);
+            using (var gate = new Mutex(false, @"Local\SymaDadosSiteFila"))
+            {
+                try
+                {
+                    if (!gate.WaitOne(0)) throw new InvalidOperationException("Já existe um preenchidor aberto.");
+                }
+                catch (AbandonedMutexException) { /* O Windows transferiu a posse desta fila. */ }
+                try { Run(source); }
+                finally { gate.ReleaseMutex(); }
+            }
             return 0;
         }
         catch (Exception error)
@@ -49,6 +49,96 @@ internal static class DadosSiteApp
             if (verify) Console.Error.WriteLine(error.Message);
             else MessageBox.Show(error.Message, "Preenchedor Dados SITE", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return 1;
+        }
+    }
+
+    internal static string[] ParseSkus(string input)
+    {
+        var skus = Regex.Split(input.Trim(), @"[\s,;]+").Select(item => item.TrimEnd('\\'))
+            .Where(item => item.Length > 0).Distinct().ToArray();
+        if (skus.Length == 0 || skus.Any(item => !Regex.IsMatch(item, @"\A[0-9]+\z")))
+            throw new ArgumentException("Cole apenas os códigos numéricos dos produtos.");
+        return skus;
+    }
+
+    private static void Run(string source)
+    {
+        string[] skus;
+        bool save;
+        using (var dialog = new Form { Text = "Dados SITE · INTERSIG", Width = 510, Height = 420,
+            StartPosition = FormStartPosition.CenterScreen, FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false })
+        {
+            var input = new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical };
+            input.SetBounds(16, 44, 460, 270);
+            var preview = new Button { Text = "Preencher sem gravar", DialogResult = DialogResult.No };
+            preview.SetBounds(16, 330, 210, 34);
+            var batch = new Button { Text = "Revisar fila de gravação", DialogResult = DialogResult.Yes };
+            batch.SetBounds(236, 330, 240, 34);
+            dialog.Controls.AddRange(new Control[] { input, preview, batch,
+                new Label { Text = "Cole os SKUs, um por linha. A prévia aceita um SKU.", Left = 16, Top = 16, AutoSize = true } });
+            var choice = dialog.ShowDialog();
+            if (choice != DialogResult.Yes && choice != DialogResult.No) return;
+            save = choice == DialogResult.Yes;
+            skus = ParseSkus(input.Text);
+            if (!save && skus.Length != 1) throw new ArgumentException("Selecione um SKU para a prévia.");
+        }
+
+        var ready = new Dictionary<string, string[]>();
+        var lines = new List<string>();
+        foreach (var sku in skus)
+        {
+            try { ready.Add(sku, Load(source, sku, null)); }
+            catch (InvalidOperationException error) { lines.Add(sku + " · Pulado · " + error.Message); }
+        }
+        if (!save)
+        {
+            if (ready.Count == 0) throw new InvalidOperationException(lines[0]);
+            var fields = ready[skus[0]];
+            if (MessageBox.Show(fields[0] + "\nVolte à tela Produtos em até 12 segundos.", "Prévia · " + skus[0],
+                MessageBoxButtons.OKCancel) == DialogResult.OK)
+                PreencherDadosSite.Fill(skus[0], fields);
+            return;
+        }
+        var queue = skus.Where(ready.ContainsKey).ToArray();
+        using (var review = new Form { Text = "Revisar fila · Dados SITE", Width = 720, Height = 490,
+            StartPosition = FormStartPosition.CenterScreen })
+        {
+            var list = new TextBox { Multiline = true, ReadOnly = true, Dock = DockStyle.Fill,
+                ScrollBars = ScrollBars.Vertical, Lines = queue.Select(s => s + " · " + ready[s][0]).Concat(lines).ToArray() };
+            var start = new Button { Dock = DockStyle.Bottom, Height = 44, Enabled = queue.Length > 0,
+                Text = "Gravar e conferir " + queue.Length + " produto(s)", DialogResult = DialogResult.OK };
+            review.Controls.Add(list);
+            review.Controls.Add(start);
+            review.Controls.Add(new Label { Dock = DockStyle.Top, Height = 64,
+                Text = "A gravação substitui título, descrições e especificações. Confira os SKUs abaixo.\r\n" +
+                "Após iniciar, volte à tela Produtos em até 12 segundos e deixe o Vendas em primeiro plano.\r\n" +
+                "Para interromper, mantenha Esc pressionado até a pausa." });
+            if (review.ShowDialog() != DialogResult.OK) return;
+        }
+        string folder = Directory.CreateDirectory(Path.Combine(source, "Lotes de anúncios", "Conferência INTERSIG")).FullName;
+        string report = Path.Combine(folder, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".txt");
+        File.WriteAllLines(report, lines, Encoding.UTF8);
+        RunQueue(queue, sku => PreencherDadosSite.Fill(sku, ready[sku], true),
+            entry => File.AppendAllText(report, entry + Environment.NewLine, Encoding.UTF8));
+        Process.Start(new ProcessStartInfo(report) { UseShellExecute = true });
+    }
+
+    internal static void RunQueue(string[] queue, Func<string, string> fill, Action<string> log)
+    {
+        for (int i = 0; i < queue.Length; i++)
+        {
+            string sku = queue[i];
+            log(sku + " · Iniciado");
+            string result;
+            try { result = fill(sku); }
+            catch (Exception error)
+            {
+                log(sku + " · Fila pausada · " + error.Message);
+                foreach (var remaining in queue.Skip(i + 1)) log(remaining + " · Aguardando");
+                return;
+            }
+            log(sku + " · " + result);
         }
     }
 
