@@ -374,11 +374,26 @@ public static class PreencherDadosSite
         return form;
     }
 
-    private static bool Matches(Form form, string[] values)
+    internal static string Difference(string[] actual, string[] values)
+    {
+        string[] labels = { "Título", "Descrição curta", "Descrição longa", "Aplicação" };
+        for (int i = 0; i < values.Length; i++)
+        {
+            var left = Normalize(actual[i]);
+            var right = Normalize(values[i]);
+            if (left == right) continue;
+            int pos = 0;
+            while (pos < left.Length && pos < right.Length && left[pos] == right[pos]) pos++;
+            return string.Format("{0}, posição {1}. Vendas: {2} caracteres. Painel: {3}.",
+                labels[i], pos + 1, left.Length, right.Length);
+        }
+        return null;
+    }
+
+    private static string CheckFields(Form form, string[] values)
     {
         RequireForm(form);
-        return form.Fields.Select(field => Normalize(Read(field.Handle)))
-            .SequenceEqual(values.Select(Normalize));
+        return Difference(form.Fields.Select(field => Read(field.Handle)).ToArray(), values);
     }
 
     internal static bool IsSavePrompt(string title, string question)
@@ -458,8 +473,10 @@ public static class PreencherDadosSite
         if (values == null || values.Length != 4 || values.Any(string.IsNullOrWhiteSpace))
             throw new ArgumentException("O preenchimento exige quatro campos validos.");
         CheckStop();
+        // O símbolo ≤ não existe em Windows-1252. Preserve-o no HTML do site.
+        values = values.Select((value, index) => index == 0 ? value : value.Replace("≤", "&le;")).ToArray();
         var form = OpenForm(sku);
-        if (save && Matches(form, values))
+        if (save && CheckFields(form, values) == null)
         {
             Finish(form, false);
             return "Já conferido, campos idênticos";
@@ -506,14 +523,15 @@ public static class PreencherDadosSite
         }
         if (!save) return "Aberto para revisão";
         CheckStop();
-        if (!Matches(form, values))
+        if (CheckFields(form, values) != null)
             throw new InvalidOperationException("Os campos mudaram antes da gravação.");
         Finish(form, true);
         try
         {
             var saved = OpenForm(sku);
-            if (!Matches(saved, values))
-                throw new InvalidOperationException("Os campos reabertos diferem do painel.");
+            string difference = CheckFields(saved, values);
+            if (difference != null)
+                throw new InvalidOperationException("Divergência na releitura. " + difference);
             Finish(saved, false);
             return "Gravado e conferido";
         }
