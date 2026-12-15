@@ -117,6 +117,7 @@
     </div>
     <button id="clear-results" class="ghost" type="button">Limpar SKUs concluídos</button>
   </div>
+  <p id="intersig-status" class="subtle" role="status"></p>
   <section id="products" aria-labelledby="results-heading"></section>
 </main>
 <script>
@@ -293,6 +294,7 @@ function renderProduct({ sku, values, notes, review, pending }, validationResult
   const warnings = validationResult ? (validationResult.warnings || []) : [];
   const available = !isPending && blockingErrors.length === 0;
   article.dataset.copyState = !available ? 'pending' : titleTooLong ? 'title' : 'released';
+  article.dataset.sku = sku;
   const stateLabel = { pending: 'Pendente de revisão', title: 'Ajustar título', released: 'Liberado' };
   const heading = element('div', '', 'product');
   const doneButton = element('button', 'Concluído', 'done-btn');
@@ -628,6 +630,35 @@ if (location.protocol === 'file:') {
       message.textContent = 'Nenhum lote carregado. Cole os SKUs acima para começar.';
     }
   }
+}
+async function syncIntersig() {
+  const id = activeBatch || localStorage.getItem(lastBatchKey);
+  const status = document.querySelector('#intersig-status');
+  if (!id || !cursor) { status.textContent = ''; return; }
+  const cards = [...products.children].filter(card => card.dataset.copyState === 'released');
+  const done = getDoneSkus(id);
+  const skus = cards.map(card => card.dataset.sku).filter(sku => /^\d+$/.test(sku) && !done.has(sku));
+  try {
+    const result = await api('/intersig', { id, skus });
+    if (id !== (activeBatch || localStorage.getItem(lastBatchKey))) return;
+    for (const sku of result.done) {
+      markSkuDone(id, sku);
+      done.add(sku);
+    }
+    for (const card of cards) if (done.has(card.dataset.sku)) card.remove();
+    if (result.done.length) updateBatchSummary(totalGroupsCount, totalIssuesCount);
+    status.textContent = 'Fila do INTERSIG · ' + (skus.length - result.done.length) + ' disponíveis';
+  } catch {
+    status.textContent = 'Sincronização do INTERSIG indisponível. Reabra o servidor do painel e atualize a página.';
+  }
+}
+if (location.protocol === 'http:' && typeof setInterval === 'function') {
+  let syncing = false;
+  setInterval(async () => {
+    if (syncing) return;
+    syncing = true;
+    try { await syncIntersig(); } finally { syncing = false; }
+  }, 2500);
 }
 </script>
 </body>

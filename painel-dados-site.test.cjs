@@ -46,3 +46,31 @@ test('bloqueia grupo incompatível com o pedido e SKU com revisão pendente', t 
   fs.writeFileSync(arquivo, texto + '\n- Pendência de revisão: Detalhe ausente.');
   assert.throws(() => carregarCampos(arquivo, '0007', ['0007']), /pendências/);
 });
+
+test('INTERSIG respeita o lote, a conclusão manual e a versão conferida', t => {
+  const { sincronizar, executar } = require('./fila-intersig.cjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fila-site-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const id = require('node:crypto').randomUUID();
+  const file = lote(root, id, '0007', 20);
+  const job = JSON.parse(fs.readFileSync(path.join(root, id, 'pedido.json')));
+  const ad = ['SKU 0007','TÍTULO','Teste','DESCRIÇÃO RESUMIDA','<p>Teste</p>',
+    'DESCRIÇÃO LONGA','<p>Teste</p>','ESPECIFICAÇÕES TÉCNICAS','<ul><li>Teste</li></ul>',
+    'OBS','- Conferência do Antigravity: https://example.org/item'].join('\n');
+  fs.writeFileSync(file, ad);
+  const sync = skus => sincronizar(root, id, skus, job);
+  sync(['0007']);
+  assert.deepEqual(executar(root, 'listar'), [id, '0007']);
+  const [digest] = executar(root, 'ler', id, '0007');
+  sync([]);
+  assert.deepEqual(executar(root, 'ler', id, '0007'), ['pular']);
+  sync(['0007']);
+  fs.writeFileSync(file, ad.replace('Teste', 'Outro'));
+  assert.throws(() => executar(root, 'concluir', id, '0007', digest), /mudou/);
+  assert.deepEqual(sync(['0007']).done, []);
+  fs.writeFileSync(file, ad);
+  executar(root, 'concluir', id, '0007', digest);
+  assert.deepEqual(sync(['0007']).done, ['0007']);
+  assert.deepEqual(executar(root, 'listar'), [id]);
+  assert.throws(() => executar(root, 'ler', 'outro', '0007'), /mudou/);
+});

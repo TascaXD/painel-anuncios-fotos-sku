@@ -243,6 +243,14 @@ async function handle(req, res, panel) {
     return reply(res, 200, { app: 'painel-anuncios-syma' });
   }
   if (req.headers['x-panel-token'] !== panel.token) return reply(res, 403, { error: 'Reabra o painel pelo atalho.' });
+  if (req.method === 'POST' && pathname === '/intersig') {
+    if (req.headers.origin !== origin || !req.headers['content-type']?.startsWith('application/json'))
+      return reply(res, 403, { error: 'Origem inválida.' });
+    const { id, skus } = await readBody(req);
+    const job = uuid.test(id) && await readJob(path.join(panel.outputFolder, id));
+    if (!job) return reply(res, 404, { error: 'Lote indisponível.' });
+    return reply(res, 200, require('./fila-intersig.cjs').sincronizar(panel.outputFolder, id, skus, job));
+  }
   if (req.method === 'POST' && pathname === '/open-chat' && req.headers.origin === origin) {
     if (panel.openConversation) panel.openConversation();
     return reply(res, 200, {});

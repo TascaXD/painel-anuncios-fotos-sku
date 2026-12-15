@@ -65,30 +65,55 @@ internal static class DadosSiteApp
     {
         string[] skus;
         bool save;
+        string batchId = null;
         using (var dialog = new Form { Text = "Dados SITE · INTERSIG", Width = 510, Height = 420,
             StartPosition = FormStartPosition.CenterScreen, FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false })
         {
             var input = new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical };
-            input.SetBounds(16, 44, 460, 270);
+            input.SetBounds(16, 96, 460, 218);
+            var panel = new Button { Text = "Buscar fila do Painel de anúncios", DialogResult = DialogResult.OK };
+            panel.SetBounds(16, 12, 460, 38);
             var preview = new Button { Text = "Preencher sem gravar", DialogResult = DialogResult.No };
             preview.SetBounds(16, 330, 210, 34);
             var batch = new Button { Text = "Revisar fila de gravação", DialogResult = DialogResult.Yes };
             batch.SetBounds(236, 330, 240, 34);
-            dialog.Controls.AddRange(new Control[] { input, preview, batch,
-                new Label { Text = "Cole os SKUs, um por linha. A prévia aceita um SKU.", Left = 16, Top = 16, AutoSize = true } });
+            dialog.Controls.AddRange(new Control[] { panel, input, preview, batch,
+                new Label { Text = "Ou cole os SKUs abaixo. A prévia aceita um SKU.", Left = 16, Top = 66, AutoSize = true } });
             var choice = dialog.ShowDialog();
-            if (choice != DialogResult.Yes && choice != DialogResult.No) return;
-            save = choice == DialogResult.Yes;
-            skus = ParseSkus(input.Text);
+            if (choice == DialogResult.OK)
+            {
+                var list = Panel(source, "listar");
+                batchId = list[0];
+                if (list.Length == 1) throw new InvalidOperationException("O painel está sem SKUs liberados para gravação.");
+                skus = ParseSkus(string.Join("\n", list.Skip(1)));
+                save = true;
+            }
+            else
+            {
+                if (choice != DialogResult.Yes && choice != DialogResult.No) return;
+                save = choice == DialogResult.Yes;
+                skus = ParseSkus(input.Text);
+            }
             if (!save && skus.Length != 1) throw new ArgumentException("Selecione um SKU para a prévia.");
         }
 
         var ready = new Dictionary<string, string[]>();
+        var hashes = new Dictionary<string, string>();
         var lines = new List<string>();
         foreach (var sku in skus)
         {
-            try { ready.Add(sku, Load(source, sku, null)); }
+            try
+            {
+                if (batchId == null) ready.Add(sku, Load(source, sku, null));
+                else
+                {
+                    var item = Panel(source, "ler", batchId, sku);
+                    if (item[0] == "pular") continue;
+                    hashes.Add(sku, item[0]);
+                    ready.Add(sku, item.Skip(1).ToArray());
+                }
+            }
             catch (InvalidOperationException error) { lines.Add(sku + " · Pulado · " + error.Message); }
         }
         if (!save)
@@ -119,7 +144,17 @@ internal static class DadosSiteApp
         string folder = Directory.CreateDirectory(Path.Combine(source, "Lotes de anúncios", "Conferência INTERSIG")).FullName;
         string report = Path.Combine(folder, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".txt");
         File.WriteAllLines(report, lines, Encoding.UTF8);
-        RunQueue(queue, sku => PreencherDadosSite.Fill(sku, ready[sku], true),
+        RunQueue(queue, sku =>
+        {
+            if (batchId == null) return PreencherDadosSite.Fill(sku, ready[sku], true);
+            var item = Panel(source, "ler", batchId, sku);
+            if (item[0] == "pular") return "Fora da fila do painel";
+            if (item[0] != hashes[sku]) throw new InvalidOperationException("Texto alterado após a revisão da fila.");
+            var result = PreencherDadosSite.Fill(sku, ready[sku], true);
+            try { Panel(source, "concluir", batchId, sku, hashes[sku]); }
+            catch (Exception error) { throw new InvalidOperationException(result + " no Vendas. Falha na sincronização: " + error.Message); }
+            return result;
+        },
             entry => File.AppendAllText(report, entry + Environment.NewLine, Encoding.UTF8));
         Process.Start(new ProcessStartInfo(report) { UseShellExecute = true });
     }
@@ -153,6 +188,21 @@ internal static class DadosSiteApp
             if (!File.Exists(group)) throw new ArgumentException("O grupo informado não existe.");
             arguments = "\"" + script + "\" \"" + Path.GetFullPath(group) + "\" " + sku;
         }
+        var rows = Node(arguments);
+        if (rows.Length != 5 || rows[0] != sku)
+            throw new InvalidOperationException("Resposta inválida do validador.");
+        return rows.Skip(1).ToArray();
+    }
+
+    private static string[] Panel(string folder, params string[] args)
+    {
+        if (args.Any(arg => !Regex.IsMatch(arg, @"\A[a-z0-9-]+\z")))
+            throw new InvalidOperationException("Identificação inválida da fila.");
+        return Node("\"" + Path.Combine(folder, "fila-intersig.cjs") + "\" " + string.Join(" ", args));
+    }
+
+    private static string[] Node(string arguments)
+    {
         using (var parser = Process.Start(new ProcessStartInfo
         {
             FileName = "node.exe",
@@ -173,10 +223,7 @@ internal static class DadosSiteApp
             }
             if (parser.ExitCode != 0)
                 throw new InvalidOperationException(error.Result.Trim());
-            var rows = output.Result.Split('\n').Select(row => Encoding.UTF8.GetString(Convert.FromBase64String(row))).ToArray();
-            if (rows.Length != 5 || rows[0] != sku)
-                throw new InvalidOperationException("Resposta inválida do validador.");
-            return rows.Skip(1).ToArray();
+            return output.Result.Split('\n').Select(row => Encoding.UTF8.GetString(Convert.FromBase64String(row))).ToArray();
         }
     }
 }
