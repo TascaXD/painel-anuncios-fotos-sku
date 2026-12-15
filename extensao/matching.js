@@ -17,7 +17,7 @@ const brands = {
   Brinox: /\bbrinox\b/, Tramontina: /\btramontina\b/, Mallory: /\bmallory\b/, Fibracem: /\bfibracem\b/,
   MD9: /\bmd9\b/, PowerA: /\bpower\s*a\b/, 'Lian Li': /\blian\s*li\b/, Sandisk: /\bsan\s*disk\b/,
   BringIT: /\bbring\s*it\b/, Vinik: /\bvinik\b/, Maxprint: /\bmax\s*print\b/, Panasonic: /\bpanasonic\b/,
-  Gshield: /\bg\s*shield\b/, "3M": /\b3m\b/, Epson: /\bepson\b/, Canon: /\bcanon\b/
+  Gshield: /\bg\s*shield\b/, "3M": /\b3m\b/, Epson: /\bepson\b/, Canon: /\bcanon\b/, Elgin: /\belgin\b/
 };
 
 export const vinikHubBarcode = "7908020917779";
@@ -255,8 +255,13 @@ export function productReference(item) {
   if (/\blenovo\b/i.test(title) && /\bH500\s+Pro\b/i.test(title)) return "H500 Pro";
   const numericModel = title.match(/\s(?:[-–—]\s*)?(\d{7,10})$/)?.[1];
   if (numericModel) return numericModel;
-  if (/\b(?:md9)\b/i.test([item.vendor, title].join(" ")) && /\bextensor\s+hdmi\b/i.test(title)) {
-    const model = item.handle?.match(/-(\d{4})$/)?.[1];
+  if (/\bmd9\b/i.test([item.vendor, title].join(" ")) && /\b(?:extensor|conversor|adaptador|cabo)\b/i.test(title)) {
+    const model = item.title?.match(/(?:[-–—]\s*|\()(\d{4})\)?\s*$/)?.[1] ||
+      (/\bextensor\s+hdmi\b/i.test(title) ? item.handle?.match(/-(\d{4})$/)?.[1] : "");
+    if (model) return model;
+  }
+  if (/\belgin\b/i.test([item.vendor, title].join(" ")) && /\bbateria\b/i.test(title)) {
+    const model = item.description?.match(/^\s*[^–—\n]{0,80}\bHT\d{2}\s+(\d{5})(?=\s*(?:[-–—;]|$))/i)?.[1];
     if (model) return model;
   }
   const suffix = title.split(/\s[-–—]\s*/).at(-1).trim();

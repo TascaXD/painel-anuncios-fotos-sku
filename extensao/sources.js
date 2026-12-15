@@ -53,6 +53,8 @@ const sources = [
   { name: "TK Shopping", host: "tkshopping.com.br", path: /^\/produto\/([\w-]+)\/?$/ },
   { name: "Papelaria Dolly", host: "papelariadolly.com.br", path: /^\/produto\/([\w-]+)\/?$/ },
   { name: "Yakao", host: "yakao.com.br", path: /^\/(?:[\w-]+\/)+([\w-]+)\/p\/?$/ },
+  { name: "Gaúcha Distribuidora", host: "gauchadistribuidora.com.br", path: /^\/([\w-]+)\/?$/ },
+  { name: "Hardstore", host: "hardstore.com.br", path: /^\/shop\/products\/([\w-]+)\/?$/ },
   { name: "Gigantec", host: "gigantec.com.br", path: /^\/([\w-]+)\.html$/ },
   { name: "Eletro Info & Cia", host: "eletroinfocia.com.br", path: /^\/([\w-]+)\/?$/ },
   { name: "Mirão", host: "mirao.com.br", path: /^\/([\w-]+)\.html$/ },
@@ -87,6 +89,9 @@ function documentedMemoryGallery(item, url) {
 }
 
 const catalogLinks = {
+  "7897013534249": ["https://www.kabum.com.br/produto/549951/bateria-elgin-alcalina-9v-cartela-com-1-cod-82158",
+    "https://www.gauchadistribuidora.com.br/bateria-alcalina-9v-82158-emb1-elgin",
+    "https://www.yakao.com.br/energia/bateria-alcalina/bateria-9-volts-alcalina-elgin-82158-blister-com-1-unidade/p"],
   PD590: ["https://www.kabum.com.br/produto/62359/pen-drive-64gb-multi-twist-usb-2-0-preto-e-prata-pd590",
     "https://www.gigantec.com.br/pen-drive-multilaser-twist-64gb-preto.html"],
   "4711530962633": ["https://loja.tx3brasil.com.br/cadeira-gamer-tx3-solo-360-loft-grafite"],
@@ -231,6 +236,14 @@ const lgTelevisions = {
   "55UT8050PSA": /\b55UT8050(?![\w./-])/gi
 };
 const vinikDualCharger = { catalogBarcode: "7908445413610", dualBarcode: "7908445413641", model: "140029" };
+const md9Converter = {
+  barcode: "7897054619738", model: "9462",
+  url: "https://hardstore.com.br/shop/products/adaptador-md9-hdmi-2-0-para-usb-3-0"
+};
+const md9ConverterCatalog = (item) => sameBarcode(item.barcode, md9Converter.barcode) &&
+  /\bmd9\b/i.test([item.vendor, item.title].join(" ")) && productReference(item) === md9Converter.model;
+const elgin9vBattery = (item) => sameBarcode(item.barcode, "7897013534249") &&
+  /\belgin\b/i.test([item.vendor, item.title].join(" ")) && /\bbateria\b/i.test(item.title || "");
 const privacyFilter = /\bfiltro (?:de )?privacidade\b.*\bnotebook\b/i;
 const privacySize = (title) => String(title || "").match(/\b(1[0-9](?:[.,]\d)?)\b/)?.[1].replace(",", ".");
 const instaxWhitePackPage = "https://www.kabum.com.br/produto/164680/fujifilm-filme-instax-mini-com-20-fotos";
@@ -247,6 +260,9 @@ export function catalogWarnings(item) {
   const descriptionBarcode = catalogBarcodeConflict(item);
   if (descriptionBarcode) {
     notes.push(`Possível erro no cadastro Shopify: a descrição informa o EAN ${descriptionBarcode}, diferente do EAN ${item.barcode} do produto.`);
+  }
+  if (md9ConverterCatalog(item)) {
+    notes.push(`O EAN ${md9Converter.barcode} também aparece em anúncio de outra marca. Confirme o fabricante MD9 e a referência ${md9Converter.model}.`);
   }
   const text = [searchPhrase(item), item.description].join(" ");
   if (sameBarcode(item.barcode, creativeT60.barcode) && includesReference(text, creativeT60.reference) && /\b60\s*W\s*RMS\b/i.test(text)) {
@@ -506,6 +522,7 @@ export async function findSources(item, signal) {
   const alternate = poweraCatalogEntry(item, model);
   const linkKey = Object.hasOwn(catalogLinks, barcode) ? barcode : model?.toUpperCase();
   const catalogPages = expectsInstaxWhitePack(item) ? [instaxWhitePackPage] :
+    md9ConverterCatalog(item) ? [md9Converter.url] :
     sameBarcode(barcode, creativeT60.barcode) && includesReference(title, creativeT60.reference) ? [creativeT60.url] :
     /^bring\s*it$/i.test(item.vendor || "") && privacyFilter.test(title) && privacySize(title) === "15.6" ?
       ["https://www.kabum.com.br/produto/781956/filtro-privacidade-para-notebook-de-15-6",
@@ -799,6 +816,16 @@ export function extractProductGallery(document, pageUrl) {
   const knownGallery = kabum ? extractKabumGallery(document, kabum[1]) : null;
   const photoAlternatives = {};
   let photos = knownGallery?.photos.length ? knownGallery.photos : galleryImages(document, pageUrl, product, photoAlternatives);
+  if (store?.name === "Hardstore") {
+    const productPhotoGroup = (value) => {
+      const url = httpsUrl(value, pageUrl);
+      return url?.hostname === "fotos.hardstore.com.br" ? url.pathname.match(/^\/(\d+)\//)?.[1] : "";
+    };
+    const cover = document.querySelector('meta[property="og:image"]')?.content;
+    const group = [product?.image].flat().map(value => typeof value === "string" ? value : value?.contentUrl || value?.url)
+      .map(productPhotoGroup).find(Boolean) || productPhotoGroup(cover);
+    photos = group ? photos.filter(url => productPhotoGroup(url) === group) : [];
+  }
   const samsungTablet = store?.name === "Samsung" && store.path.exec(page.pathname)?.[2]?.toUpperCase();
   const samsungPhotos = samsungTablet ? [...new Set([...document.querySelectorAll("img[data-desktop-src][alt]")]
     .filter((tag) => /^(?:front|back|l-side|r-side|l-perspective|r-perspective|dynamic|pen-front)\b/i.test(tag.alt))
@@ -1088,6 +1115,16 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
   const identifyingTitle = gallery.title.split(/\b(?:compat[ií]vel com|compatible with|para impressora)\b/i, 1)[0];
   const directReference = Boolean(expected && [identifyingTitle, gallery.model, ...gallery.explicitCodes].map(normalizeModel)
     .some((value) => includesReference(value, expected)));
+  const md9Catalog = md9ConverterCatalog(item);
+  const md9ModelConfirmed = md9Catalog && brandMatch && directReference &&
+    /\busb\s*3(?:[.,]0)?\b/i.test(gallery.title) && /\bhdmi\b/i.test(gallery.title) &&
+    !/\b(?:mini\s*displayport|usb\s*-?c)\b/i.test(gallery.title) &&
+    !gallery.explicitCodes.some(code => /^\d{4}$/.test(code) && code !== expected);
+  const elginCatalog = elgin9vBattery(item) && expected === "82158";
+  const elginModelConfirmed = elginCatalog && brandMatch && directReference &&
+    /\balcalin[ao]\b/i.test(gallery.title) && /\b9\s*(?:v|volts?)\b/i.test(gallery.title) &&
+    !/\b(?:[2-9]|\d{2,})\s*(?:unidades|pilhas|baterias)\b/i.test(gallery.title) &&
+    !gallery.explicitCodes.some(code => /^\d{5}$/.test(code) && code !== expected);
   const truncatedTelevisionCode = television && gallery.source === "KaBuM" && includesReference(identifyingTitle, expected)
     ? expectedCode.slice(0, -2) : "";
   const voltageText = [gallery.title, gallery.model, ...gallery.explicitCodes, ...gallery.descriptions].join(" ");
@@ -1137,7 +1174,7 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     .filter((code) => !expectedPowerA || poweraPartFamily(poweraPartNumber(code)) !== expectedPowerA);
   const referenceConfirmed = Boolean(dualCharger || officialPowerA || officialT60 || officialH500 || instaxGallery || (verifiedModel && !conflicts.length));
   const repeatedEanCanBeSetAside = item.catalogBarcodeConflict && brandMatch && directReference && referenceConfirmed;
-  const comparisonItem = item.catalogBarcodeConflict ? { ...item, barcode: "" } : item;
+  const comparisonItem = item.catalogBarcodeConflict || md9Catalog ? { ...item, barcode: "" } : item;
   const categoryMismatch = (/^\s*(?:smart\s*tv|tv|televisor)\b/i.test(item.title) &&
     /^\s*(?:kit\b|placa\b|tela\s+display\b|display\b|controle\b|r[eé]gua\b|barra\b)/i.test(gallery.title)) ||
     (/^\s*impressora\b/i.test(item.title) && /^\s*(?:tinta|toner|cartucho|refil|bolsa)\b/i.test(gallery.title));
@@ -1152,6 +1189,8 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
   const variant = documentedColor || officialT60 ? {} : checkPhotoVariant(item, gallery);
   const capacity = capacityAssessment(searchPhrase(item), gallery.title, descriptionEvidence);
   const incompatible = cabinetMonitor && !black240Monitor ? "A fonte não confirma o monitor preto de 49″ e 240 Hz." :
+    md9Catalog && !md9ModelConfirmed ? "A fonte não confirma o conversor MD9 9462 USB 3.0 para HDMI." :
+    elginCatalog && !elginModelConfirmed ? "A fonte não confirma a bateria alcalina Elgin 9 V 82158 avulsa." :
     alternateFortrekCodes.length ? `A referência Fortrek diverge: ${fortrekCatalogCode} no Shopify e ${alternateFortrekCodes.join(", ")} na fonte.` :
     expectedProcessorColor && offeredProcessorColor && expectedProcessorColor !== offeredProcessorColor ?
       "A cor do mini processador na fonte diverge do cadastro do Shopify." :
@@ -1167,7 +1206,7 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     ribbonMismatch ? "O anúncio não confirma o ribbon de cera avulso com as medidas do catálogo." :
     unconfirmedConnectorPack ? "A referência do conector foi confirmada, mas o anúncio é de um pacote. Confira a quantidade vendida no Shopify." :
     catalogInstax && !instaxGallery ? "O anúncio não confirma o filme Instax Mini de 20 poses com borda branca." :
-    !dualCharger && !repeatedEanCanBeSetAside && barcodeConflict(item.barcode, gallery.barcode) ? "O EAN do anúncio diverge do cadastro do Shopify." :
+    !dualCharger && !md9ModelConfirmed && !repeatedEanCanBeSetAside && barcodeConflict(item.barcode, gallery.barcode) ? "O EAN do anúncio diverge do cadastro do Shopify." :
     filterSize && privacyFilter.test(gallery.title) && privacySize(gallery.title) && !matchingPrivacyFilter ?
       "O tamanho do filtro na fonte diverge do título do Shopify." :
     capacity.conflict ? ["A capacidade de memória ou armazenamento do anúncio diverge do cadastro do Shopify.", capacity.evidence].filter(Boolean).join(" ") :
@@ -1180,7 +1219,8 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
   const documentedPartNumber = crossCheck && expected?.toUpperCase() === documentedDuley.reference &&
     identify(gallery.url)?.key === identify(documentedDuley.pages[0]).key &&
     conflicts.length && conflicts.every((code) => code.toUpperCase() === documentedDuley.partNumber);
-  const documentedReason = reviewedTitle ? "Modelo e variante conferidos no título da fonte" : officialPowerA ? `Referência ${confirmedAlternate ? alternate.official : listedPowerA} confirmada pela PowerA` :
+  const documentedReason = md9ModelConfirmed || elginModelConfirmed ? `Referência ${expected} · ${item.vendor || (md9Catalog ? "MD9" : "Elgin")}` :
+    reviewedTitle ? "Modelo e variante conferidos no título da fonte" : officialPowerA ? `Referência ${confirmedAlternate ? alternate.official : listedPowerA} confirmada pela PowerA` :
     officialT60 ? "Modelo T60 confirmado pela Creative" : officialH500 ? `Referência ${lenovoH500.reference} confirmada pela Lenovo` :
     dualCharger ? `Referência ${vinikDualCharger.model} · USB-A e USB-C` :
     instaxGallery ? "Instax Mini · 20 poses · borda branca" : samsungOfficial ? `Referência ${expected} confirmada pela Samsung` : "";
@@ -1261,7 +1301,7 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
       officialT60 || officialH500 || (brandConfirmed && directReference && referenceConfirmed && !variantUnconfirmed));
   const result = { ...photoDetails, variantPending: Boolean(pendingReasons.length), identityConflict, brandConfirmed, directReference: directReference || dualCharger, confirmedVariant, variantUnconfirmed,
     reviewMatch: Boolean(reviewMatch || dualCharger || catalogTelevisionConflict),
-    unreliableBarcode: Boolean(dualCharger || reusedBarcode || catalogBarcodeConflict(item)),
+    unreliableBarcode: Boolean(dualCharger || md9Catalog || reusedBarcode || catalogBarcodeConflict(item)),
     officialPhotos: !identityConflict && primaryVariant ? (declaredPhotos || []) : [],
     referenceEvidence, titleCompatible: Boolean(comparison?.titleCompatible && !identityConflict) };
   if (documentedPartNumber && !incompatible) {

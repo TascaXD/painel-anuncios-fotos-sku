@@ -27,11 +27,12 @@ let updatingCatalog = false;
 let bulkDownloading = false;
 const elements = new Map();
 const jobs = new Map();
-const searchVersion = 34;
+const searchVersion = 35;
+const numericReferenceChecks = new Set(["20899", "57615"]);
 const updatedSkuChecks = new Set(["58387", "20440"]);
 const revisedSkuChecks = new Set(["39781", "58387", "20440", "58532"]);
 const previousSkuChecks = new Set(["58390", "58396", "58520", ...revisedSkuChecks]);
-const galleryValidationVersion = 16;
+const galleryValidationVersion = 17;
 const statusBySku = new Map();
 let workers = 0;
 const previewCache = new Map();
@@ -227,6 +228,7 @@ function renderCard(item, refocus) {
   if (gallery) renderGallery(body, item, job, gallery.fromShopifyCatalog ? [] : evidence);
   else if (job) body.append(node("p", job.type === "replace" ? "Carregando galeria…" : job.type === "queued" ? "Aguardando busca…" : !item.title ? "Consultando o catálogo público da Syma…" : "Buscando a melhor fonte…", "loading"));
   else if (item.title) {
+    for (const note of catalogWarnings(item)) body.append(node("p", note, "subtle warning"));
     const message = item.candidates?.length ? "As fontes encontradas estão disponíveis para revisão." : "Nenhuma fonte confiável encontrada.";
     if (!hasCatalogPhotos || statusBySku.has(item.sku)) {
       body.append(node("p", statusBySku.get(item.sku) ||
@@ -545,7 +547,7 @@ function scheduleSearches(items = state.queue, force = false, supplement = false
     if (!state.queue.includes(item) || jobs.has(item.sku) || (!item.title && catalogMatches(item).length)) continue;
     const previousChecks = item.searchVersion === 33 ? updatedSkuChecks :
       item.searchVersion === 32 ? revisedSkuChecks : previousSkuChecks;
-    const previousGalleryReady = !previousChecks.has(item.sku) && [29, 30, 31, 32, 33].includes(item.searchVersion) &&
+    const previousGalleryReady = !numericReferenceChecks.has(item.sku) && !previousChecks.has(item.sku) && [29, 30, 31, 32, 33, 34].includes(item.searchVersion) &&
       galleryReady(item) && item.gallery.photos.length;
     if (!force && (previousGalleryReady || item.searchVersion === searchVersion || (!item.title && statusBySku.has(item.sku)))) continue;
     statusBySku.delete(item.sku);

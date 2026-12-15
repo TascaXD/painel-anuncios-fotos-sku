@@ -39,6 +39,8 @@ async def main():
     responsive = "https://static.mundomax.com.br/produtos/77414"
     magalu = "https://www.magazineluiza.com.br/pen-drive-qa-pd590/p/eg4g0jckk9"
     amazon_processor = "https://www.amazon.com.br/dp/B000000001"
+    hardstore = "https://hardstore.com.br/shop/products/adaptador-md9-hdmi-2-0-para-usb-3-0"
+    md9_photo = "https://fotos.hardstore.com.br/24649/1280x960/1.webp"
     hits = []
 
     async def respond(route):
@@ -68,6 +70,11 @@ async def main():
         elif url == magalu:
             body = '<main><h1>Pen Drive Multi PD590 64GB</h1><div data-testid="image-gallery">'
             body += f'<img src="{photo}"><img src="{photo}?second=1"></div></main>'
+        elif url == hardstore:
+            body = product(url, "Adaptador MD9 HDMI 2.0 para USB 3.0", md9_photo, mpn=9462,
+                           gtin13="7897054619738", brand={"@type": "Brand", "name": "MD9"})
+            body += ('<div class="product-gallery"><img src="https://hardstore.com.br/images/fabricantes/351.webp">'
+                     '<img src="https://fotos.hardstore.com.br/99999/1280x960/1.webp"></div>')
         elif url == multi:
             body = product(url, "Mini Processador Black+Decker MP300G 127V", active_photo)
             body += f'<meta property="og:image" content="{active_photo}"><div class="product-gallery"><img src="{other_photo}"></div>'
@@ -114,7 +121,7 @@ async def main():
                 await page.evaluate('''async ({ ram, photo, dryer }) => {
                   const { validateGallery } = await import("./sources.js");
                   const pending = { sku: "58439", title: "Memória 16GB DDR4 3200 Alltek Notebook",
-                    vendor: "Alltek", barcode: "7908598501288", searchVersion: 34, selected: [photo] };
+                    vendor: "Alltek", barcode: "7908598501288", searchVersion: 35, selected: [photo] };
                   pending.gallery = { ...validateGallery({ url: "https://www.kabum.com.br/produto/728212", source: "KaBuM",
                     title: ram, descriptions: ["Conteúdo: memória 8 GB DDR4"], explicitCodes: [], photos: [photo, photo + "?second=1"] }, pending, true),
                     validationVersion: 13 };
@@ -163,6 +170,14 @@ async def main():
                 }""", amazon_processor)
                 assert processor[:2] == [True, False]
                 assert processor[2] == [photo + "?angle=Preto"] and "cor" in processor[3]
+                md9 = await page.evaluate("""async url => {
+                  const { loadGallery } = await import("./sources.js");
+                  const item = { sku: "57615", vendor: "MD9", barcode: "7897054619738",
+                    title: "Cabo conversor USB 3.0 para HDMI MD9 - 9462" };
+                  return loadGallery(url, item, { automatic: true });
+                }""", hardstore)
+                assert md9["photos"] == [md9_photo]
+                assert md9["referenceConfirmed"] and md9["unreliableBarcode"] and not md9["exactBarcode"]
                 await page.goto(base + "painel.html")
                 pending = page.locator('[data-sku="58439"]')
                 ready = page.locator('[data-sku="58437"]')

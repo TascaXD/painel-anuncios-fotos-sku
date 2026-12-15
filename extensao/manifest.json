@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Fotos por SKU",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "Encontre produtos por SKU e exporte fotos de catálogo em JPEG.",
   "permissions": ["storage", "downloads", "unlimitedStorage", "activeTab", "scripting", "contextMenus"],
   "host_permissions": [
@@ -75,6 +75,8 @@
     "https://*.tkshopping.com.br/*",
     "https://*.papelariadolly.com.br/*",
     "https://*.yakao.com.br/*",
+    "https://*.gauchadistribuidora.com.br/*",
+    "https://*.hardstore.com.br/*",
     "https://*.gigantec.com.br/*",
     "https://*.eletroinfocia.com.br/*",
     "https://*.mirao.com.br/*",

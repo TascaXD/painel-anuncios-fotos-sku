@@ -20,6 +20,41 @@ function photoFixture(width = 100, height = 100) {
   return { width, height, data, fill, pixel };
 }
 
+test("Elgin 20899 reconhece a referência na descrição e exige a variante de 9 V", () => {
+  const item = { sku: "20899", title: "BATERIA ALCALINA 9V ELGIN", vendor: "ELGIN",
+    barcode: "7897013534249", description: "BATERIA 9V ALCALINA COM 1 HT01 82158 - EQUIPAMENTOS COMPATÍVEIS" };
+  const gallery = { url: "https://www.kabum.com.br/produto/549951", source: "KaBuM",
+    title: "Bateria Elgin Alcalina 9V Cartela Com 1 - Cód. 82158", descriptions: [], explicitCodes: [], photos: ["photo"] };
+  assert.equal(productReference(item), "82158");
+  assert.equal(validateGallery(gallery, item, true).referenceConfirmed, true);
+  assert.throws(() => validateGallery({ ...gallery, title: gallery.title.replace("9V", "12V") }, item, true), /82158/);
+  assert.throws(() => validateGallery({ ...gallery, title: gallery.title.replace("Com 1", "Com 2 unidades") }, item, true), /82158/);
+  assert.throws(() => validateGallery({ ...gallery, explicitCodes: ["82159"], barcode: item.barcode }, item, true), /82158/);
+});
+
+test("MD9 57615 usa modelo e marca mesmo quando o EAN aparece em outro anúncio", () => {
+  const item = { sku: "57615", title: "CABO CONVERSOR USB 3.0 MACHO X HDMI F 15CM MD9 - 9462", vendor: "MD9",
+    barcode: "7897054619738", handle: "cabo-conversor-mini-displayport-m-x-vga-f-15cm-md-9" };
+  const gallery = { url: "https://hardstore.com.br/shop/products/adaptador-md9-hdmi-2-0-para-usb-3-0", source: "Hardstore",
+    title: "Adaptador MD9 HDMI 2.0 para USB 3.0", brand: "MD9", barcode: item.barcode, model: "9462",
+    descriptions: [], explicitCodes: ["9462"], photos: ["photo"] };
+  assert.equal(productReference(item), "9462");
+  assert.equal(identify(gallery.url).source, "Hardstore");
+  const confirmed = validateGallery(gallery, item, true);
+  assert.equal(confirmed.referenceConfirmed, true);
+  assert.equal(confirmed.exactBarcode, false);
+  assert.equal(confirmed.unreliableBarcode, true);
+  assert.match(confirmed.notes.join(" "), /7897054619738.*outra marca/);
+  for (const incorrect of [
+    { ...gallery, title: "Adaptador Up Conversor USB 3.0 para HDMI", brand: "Up", model: "JC-AD-UHDMI", explicitCodes: [] },
+    { ...gallery, model: "8058", explicitCodes: ["8058"] },
+    { ...gallery, title: "Adaptador MD9 Mini DisplayPort para VGA" },
+  ]) {
+    assert.throws(() => validateGallery(incorrect, item, true), /MD9 9462/);
+    assert.equal(validateGallery(incorrect, item, false).identityConflict, true);
+  }
+});
+
 test("o fundo dentro da volta do cabo clareia e o cabo e os botões ficam intactos", () => {
   const photo = photoFixture();
   const cable = [39, 39, 41];
