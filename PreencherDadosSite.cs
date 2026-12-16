@@ -22,6 +22,8 @@ public static class PreencherDadosSite
     private delegate bool EnumWindowsCallback(IntPtr window, IntPtr parameter);
 
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsCallback callback, IntPtr parameter);
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr window);
     [DllImport("user32.dll")] private static extern int GetDlgCtrlID(IntPtr window);
@@ -240,6 +242,38 @@ public static class PreencherDadosSite
     }
 
     private static IntPtr productsWindow;
+    private static string productsDiagnostic;
+
+    private static IntPtr ProductsControl(IntPtr window)
+    {
+        if (window == IntPtr.Zero || !IsWindowVisible(window) || !IsWindowEnabled(window))
+            return IntPtr.Zero;
+        var matches = VisibleControls(window).Where(item => item.Type == "TForm_Produtos" &&
+            IsWindowEnabled(item.Handle)).ToArray();
+        return matches.Length == 1 ? matches[0].Handle : IntPtr.Zero;
+    }
+
+    private static void FocusProducts()
+    {
+        var windows = new List<IntPtr>();
+        var diagnostic = new List<string>();
+        EnumWindows((window, unused) =>
+        {
+            if (VendasProcess(window) != 0)
+            {
+                var visible = IsWindowVisible(window);
+                if (visible && ProductsControl(window) != IntPtr.Zero) windows.Add(window);
+                if (visible)
+                    diagnostic.Add(ClassName(window) + " [" + Caption(window) + "] " +
+                        string.Join(", ", VisibleControls(window).Select(c => c.Type).Distinct()));
+            }
+            return true;
+        }, IntPtr.Zero);
+        if (windows.Count == 1 && GetForegroundWindow() != windows[0])
+            SetForegroundWindow(windows[0]);
+        productsDiagnostic = string.Format("Janelas de Produtos encontradas: {0}. Janela em foco: {1}. {2}",
+            windows.Count, ClassName(GetForegroundWindow()), string.Join(" / ", diagnostic));
+    }
 
     private static IntPtr OpenSku(string sku)
     {
@@ -247,18 +281,17 @@ public static class PreencherDadosSite
         uint owner = 0;
         if (productsWindow != IntPtr.Zero && GetForegroundWindow() != productsWindow)
             throw new InvalidOperationException("A tela Produtos perdeu o foco. Confira a janela do Vendas.");
+        if (productsWindow == IntPtr.Zero) FocusProducts();
         var main = WaitForWindow(window =>
         {
+            CheckStop();
             if (productsWindow != IntPtr.Zero && window != productsWindow) return false;
-            if (!Caption(window).EndsWith("[Produtos]", StringComparison.OrdinalIgnoreCase)) return false;
             owner = VendasProcess(window);
             if (owner == 0) return false;
-            var matches = VisibleControls(window).Where(item => item.Type == "TForm_Produtos" &&
-                IsWindowEnabled(item.Handle)).ToList();
-            if (matches.Count != 1) return false;
-            products = matches[0].Handle;
-            return true;
-        }, 12, "Abra a tela Produtos do Vendas e traga a janela para a frente.");
+            products = ProductsControl(window);
+            return products != IntPtr.Zero;
+        }, productsWindow == IntPtr.Zero ? 60 : 12,
+            "O Preenchedor não encontrou a lista de Produtos em primeiro plano. " + productsDiagnostic);
 
         productsWindow = main;
         CheckStop();
@@ -447,8 +480,7 @@ public static class PreencherDadosSite
             if (save && window != form.Window && window != productsWindow)
                 ConfirmSavePrompt(window, owner, confirmed);
             return window == productsWindow && !IsWindowVisible(form.Window) &&
-                Caption(window).EndsWith("[Produtos]", StringComparison.OrdinalIgnoreCase) &&
-                VendasProcess(window) == owner;
+                VendasProcess(window) == owner && ProductsControl(window) != IntPtr.Zero;
         }, 20, save
                 ? "Gravação incerta. Confira o aviso ou cadastro aberto antes de retomar."
                 : "Não consegui voltar à lista de Produtos após a leitura.");

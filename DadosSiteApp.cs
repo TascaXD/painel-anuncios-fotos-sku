@@ -67,7 +67,8 @@ internal static class DadosSiteApp
         File.WriteAllText(file + ".log", "Aguardando a tela Produtos do Vendas." + Environment.NewLine);
         foreach (var sku in rules.Select(rule => rule[0]).Distinct())
         {
-            var changes = new HashSet<int>();
+            var changes = new List<string>();
+            string[] labels = { "Título", "Descrição curta", "Descrição longa", "Aplicação" };
             string status = PreencherDadosSite.Audit(sku, fields =>
             {
                 for (int i = 0; i < rules.Length; i++)
@@ -78,14 +79,17 @@ internal static class DadosSiteApp
                     if (updated == fields[field]) continue;
                     if (string.IsNullOrWhiteSpace(updated) || (field == 0 && updated.Length > 65))
                         throw new InvalidOperationException("A regra produziu um campo vazio ou título acima de 65 caracteres.");
-                    changes.Add(field);
+                    var matches = patterns[i].Matches(fields[field]).Cast<Match>()
+                        .Select(match => match.Value.Trim()).Distinct();
+                    foreach (var match in matches)
+                        changes.Add(labels[field] + " [" + match + "] → [" + rules[i][3] + "]");
                     fields[field] = updated;
                 }
                 return fields;
             });
             File.AppendAllText(file + ".log", sku + " " + (changes.Count == 0 ?
                 "Sem ocorrência das regras nos campos atuais." :
-                status + " Campos alterados (0 a 3): " + string.Join(", ", changes.OrderBy(index => index))) +
+                status + Environment.NewLine + string.Join(Environment.NewLine, changes)) +
                 Environment.NewLine);
         }
     }
