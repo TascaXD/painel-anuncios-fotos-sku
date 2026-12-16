@@ -16,7 +16,10 @@ async function operar(url, acao, produto, arquivos) {
     if (acao === 'buscar') {
       if (new URL(location.href).searchParams.get('query') !== new URL(url).searchParams.get('query'))
         throw Error('Pesquisa alterada.');
+      const carregandoLista = () => [...document.querySelectorAll('main [aria-busy="true"], main [role="progressbar"], main .Polaris-Spinner, main [class*="Spinner"]')]
+        .some(el => el.getClientRects().length > 0);
       const links = await esperar(() => {
+        if (carregandoLista()) return null;
         const encontrados = [...document.querySelectorAll('main a[href]')]
           .filter(a => a.origin === location.origin && /^\/store\/syma-n1\/products\/\d+$/.test(a.pathname));
         return encontrados.length && [...new Set(encontrados.map(a => a.origin + a.pathname))];
@@ -36,12 +39,6 @@ async function operar(url, acao, produto, arquivos) {
       try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch {}
       el.click();
     };
-    const fotos = () => [...document.querySelectorAll('main img')].filter(img =>
-      img.closest('button,[role="button"],li,figure') && /\/(products|files)\//.test(img.src));
-    const midiaExistente = () => fotos().length > 0 ||
-      [...document.querySelectorAll('main button[aria-label]')].some(botao =>
-        /mídia principal|^Reordenar (Imagem|Vídeo|Modelo)/i.test(botao.getAttribute('aria-label')));
-    const vazio = () => /Fazer upload de imagens, vídeos ou modelos 3D/i.test(document.querySelector('main')?.innerText || '');
     const entradaNoContainer = raiz => [...(raiz ? raiz.querySelectorAll('input[type=file]') : [])]
       .filter(input => !input.disabled && (!input.accept || /image|jpe?g|png|webp|\*/i.test(input.accept)));
     const botaoUploadInicial = () => {
@@ -49,18 +46,69 @@ async function operar(url, acao, produto, arquivos) {
       return botoes.find(b => /Fazer upload de imagens, vídeos ou modelos 3D/i.test(textoEl(b))) ||
         botoes.find(b => /Fazer upload|Adicionar mídia|Selecionar existente/i.test(textoEl(b))) || null;
     };
-    const secaoMidia = () => {
+    const containerMidia = () => {
       const main = document.querySelector('main');
-      const primeira = fotos()[0];
-      let atual = primeira?.parentElement;
-      while (atual && atual !== main) {
-        const temBotaoAdd = [...atual.querySelectorAll('button, [role="button"]')].some(b =>
-          visivel(b) && !b.querySelector('img') && !/Reordenar|mídia principal|Excluir|Remover/i.test(textoEl(b)));
-        if (temBotaoAdd) return atual;
-        atual = atual.parentElement;
+      if (!main) return null;
+      const ehConteudoMidia = el =>
+        /Fazer upload de imagens, vídeos ou modelos 3D/i.test(el.innerText || el.textContent || '') ||
+        entradaNoContainer(el).length > 0 ||
+        [...el.querySelectorAll('button[aria-label]')].some(b =>
+          /mídia principal|^Reordenar (Imagem|Vídeo|Modelo)/i.test(b.getAttribute('aria-label'))) ||
+        [...el.querySelectorAll('img')].some(img =>
+          img.closest('button,[role="button"],li,figure') && /\/(products|files)\//.test(img.src));
+      const titulos = [...main.querySelectorAll('h1, h2, h3, h4, p, span, label, legend, div')]
+        .filter(el => /^M[ií]dia$|^Media$/i.test((el.innerText || el.textContent || '').trim()));
+      titulos.sort((a, b) => a.children.length - b.children.length);
+      for (const titulo of titulos) {
+        let atual = titulo.parentElement;
+        while (atual && atual !== main) {
+          if (ehConteudoMidia(atual)) return atual;
+          atual = atual.parentElement;
+        }
       }
-      return main;
+      const btnIni = botaoUploadInicial();
+      if (btnIni) {
+        let atual = btnIni.parentElement;
+        for (let i = 0; i < 4 && atual && atual !== main; i++) {
+          if (/Fazer upload de imagens, vídeos ou modelos 3D/i.test(atual.innerText || atual.textContent || '')) return atual;
+          atual = atual.parentElement;
+        }
+        if (btnIni.parentElement && btnIni.parentElement !== main) return btnIni.parentElement;
+      }
+      const btnReordenar = [...main.querySelectorAll('button[aria-label]')].find(b =>
+        /mídia principal|^Reordenar (Imagem|Vídeo|Modelo)/i.test(b.getAttribute('aria-label')));
+      if (btnReordenar) {
+        let atual = btnReordenar.parentElement;
+        while (atual && atual !== main) {
+          const temAdd = [...atual.querySelectorAll('button, [role="button"]')].some(b =>
+            visivel(b) && !b.querySelector('img') && !/Reordenar|mídia principal|Excluir|Remover/i.test(textoEl(b)));
+          if (temAdd) return atual;
+          atual = atual.parentElement;
+        }
+        return btnReordenar.parentElement !== main ? btnReordenar.parentElement : null;
+      }
+      return null;
     };
+    const fotos = () => {
+      const secao = containerMidia();
+      if (!secao) return [];
+      return [...secao.querySelectorAll('img')].filter(img =>
+        img.closest('button,[role="button"],li,figure') && /\/(products|files)\//.test(img.src));
+    };
+    const vazio = () => {
+      const secao = containerMidia();
+      const alvo = secao || document.querySelector('main');
+      return /Fazer upload de imagens, vídeos ou modelos 3D/i.test(alvo?.innerText || '');
+    };
+    const midiaExistente = () => {
+      if (vazio()) return false;
+      const secao = containerMidia();
+      if (!secao) return false;
+      return fotos().length > 0 ||
+        [...secao.querySelectorAll('button[aria-label]')].some(botao =>
+          /mídia principal|^Reordenar (Imagem|Vídeo|Modelo)/i.test(botao.getAttribute('aria-label')));
+    };
+    const secaoMidia = () => containerMidia() || document.querySelector('main');
     const botaoAdicionarMidia = () => {
       const secao = secaoMidia();
       const candidatos = [...(secao ? secao.querySelectorAll('button, [role="button"]') : [])].filter(b =>
@@ -200,8 +248,24 @@ async function operar(url, acao, produto, arquivos) {
   } catch (error) {
     let extras = '';
     if (acao === 'enviar') {
-      const qtd = [...document.querySelectorAll('main img')].filter(img =>
-        img.closest('button,[role="button"],li,figure') && /\/(products|files)\//.test(img.src)).length;
+      const main = document.querySelector('main');
+      const titulos = main ? [...main.querySelectorAll('h1, h2, h3, h4, p, span, label, legend, div')]
+        .filter(el => /^M[ií]dia$|^Media$/i.test((el.innerText || el.textContent || '').trim())) : [];
+      let secao = null;
+      for (const titulo of titulos) {
+        let atual = titulo.parentElement;
+        while (atual && atual !== main) {
+          if ([...atual.querySelectorAll('img')].some(img =>
+            img.closest('button,[role="button"],li,figure') && /\/(products|files)\//.test(img.src))) {
+            secao = atual;
+            break;
+          }
+          atual = atual.parentElement;
+        }
+        if (secao) break;
+      }
+      const qtd = secao ? [...secao.querySelectorAll('img')].filter(img =>
+        img.closest('button,[role="button"],li,figure') && /\/(products|files)\//.test(img.src)).length : 0;
       if (qtd > 0) extras = ` (${qtd} foto(s) já na galeria; confira no Shopify antes de tentar novamente.)`;
     }
     return { erro: error.message + extras };
@@ -276,31 +340,54 @@ const controles = cards.map((card, index) => {
   const estado = document.createElement('p');
   estado.textContent = localStorage.getItem('sku:' + rows[index].sku) || '';
   card.lastElementChild.append(label, estado);
-  return { selecionar, estado, row: rows[index] };
+  return { card, selecionar, estado, row: rows[index] };
 });
+
+let workerTabId = null;
+async function obterAbaTrabalho() {
+  if (workerTabId !== null) {
+    try {
+      await chrome.tabs.get(workerTabId);
+      return workerTabId;
+    } catch {
+      workerTabId = null;
+    }
+  }
+  const tab = await chrome.tabs.create({ active: false, url: 'about:blank' });
+  workerTabId = tab.id;
+  return workerTabId;
+}
 
 async function iniciar(publicar) {
   const fila = controles.filter(item => item.selecionar.checked);
   if (!fila.length) return alert('Marque os produtos que deseja processar.');
-  if (publicar && !confirm('Enviar fotos para a loja syma-n1? SKUs: ' + fila.map(i => i.row.sku).join(', '))) return;
+  const ocultos = fila.filter(item => item.card.style.display === 'none').length;
+  const avisoOcultos = ocultos > 0 ? ` (inclui ${ocultos} oculto(s) pelo filtro)` : '';
+  if (publicar && !confirm('Enviar fotos para a loja syma-n1? SKUs: ' + fila.map(i => i.row.sku).join(', ') + avisoOcultos)) return;
   await navigator.locks.request('galerias-shopify', { ifAvailable: true }, async lock => {
     if (!lock) return alert('Outra fila está em execução.');
     consultar.disabled = enviar.disabled = true;
+    let houveErro = false;
     try {
-      const tab = await chrome.tabs.create({ active: false, url: 'about:blank' });
+      const tabId = await obterAbaTrabalho();
       for (const item of fila) {
         item.estado.textContent = 'Conferindo…';
         try {
-          item.estado.textContent = await processar(tab.id, item.row, publicar);
+          item.estado.textContent = await processar(tabId, item.row, publicar);
           localStorage.setItem('sku:' + item.row.sku, item.estado.textContent);
           if (publicar) item.selecionar.checked = false;
         } catch (error) {
+          houveErro = true;
           item.estado.textContent = (publicar ? 'Fila pausada · ' : 'Não confirmado · ') + error.message;
           localStorage.setItem('sku:' + item.row.sku, item.estado.textContent);
           if (publicar) break;
         }
       }
     } finally {
+      if (!houveErro && workerTabId !== null) {
+        try { await chrome.tabs.remove(workerTabId); } catch {}
+        workerTabId = null;
+      }
       consultar.disabled = enviar.disabled = false;
     }
   });
