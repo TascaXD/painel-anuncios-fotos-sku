@@ -20,32 +20,39 @@ async function operar(url, acao, produto, arquivos) {
         const encontrados = [...document.querySelectorAll('main a[href]')]
           .filter(a => a.origin === location.origin && /^\/store\/syma-n1\/products\/\d+$/.test(a.pathname));
         return encontrados.length && [...new Set(encontrados.map(a => a.origin + a.pathname))];
-      });
+      }, 40);
       if (links.length !== 1) throw Error('Mais de um produto encontrado.');
       return { link: links[0] };
     }
 
-    const campos = () => [...document.querySelectorAll('main input,main textarea')];
-    const valor = campo => campo.value.trim();
+    // O Shopify pode mostrar o SKU como texto no grupo de estoque.
     const identidade = () => {
-      const inputs = campos();
-      const sku = inputs.filter(c => /sku/i.test([c.name,c.id,c.getAttribute('aria-label'),
-        ...Array.from(c.labels || [], label => label.textContent)].join(' ')));
-      return sku.length === 1 && valor(sku[0]) === produto.sku &&
-        inputs.some(c => valor(c) === produto.barcode) &&
-        inputs.some(c => valor(c).toUpperCase() === produto.title.trim().toUpperCase());
+      if (location.origin + location.pathname !== url) return false;
+      const encontrados = new Set();
+      const visivel = el => el.getClientRects().length && !el.closest('[hidden],[aria-hidden="true"]');
+      for (const campo of document.querySelectorAll('main input,main textarea')) {
+        if (!visivel(campo)) continue;
+        const nomes = [campo.name, campo.id, campo.getAttribute('aria-label'),
+          ...Array.from(campo.labels || [], label => label.textContent)];
+        if (nomes.some(nome => /(^|[^a-z])sku([^a-z]|$)/i.test(nome || '')))
+          encontrados.add(campo.value.trim());
+      }
+      for (const grupo of document.querySelectorAll('main [role="group"],main fieldset,main [aria-labelledby],main [aria-label]')) {
+        if (!visivel(grupo)) continue;
+        const ids = (grupo.getAttribute('aria-labelledby') || '').split(/\s+/);
+        const nome = grupo.getAttribute('aria-label') ||
+          ids.map(id => document.getElementById(id)?.textContent).join(' ').trim() ||
+          grupo.querySelector(':scope > legend')?.textContent || '';
+        if (!/^SKU(?:\s*\([^)]+\))?$/i.test(nome.trim())) continue;
+        const linhas = grupo.innerText.split(/\n/).map(t => t.trim())
+          .filter(t => t && t !== nome.trim() && t.toUpperCase() !== 'SKU');
+        for (const linha of linhas) encontrados.add(linha);
+      }
+      return encontrados.size === 1 && encontrados.has(produto.sku);
     };
-    if (acao === 'reconhecer') {
-      await esperar(() => campos().some(c => valor(c) === produto.sku) ||
-        document.querySelector('main')?.innerText.split(/\s+/).includes(produto.sku));
-      if (identidade()) return { status: 'Produto conferido · SKU, título e código de barras' };
-      const titulo = campos().some(c => valor(c).toUpperCase() === produto.title.trim().toUpperCase());
-      const ean = campos().some(c => valor(c) === produto.barcode);
-      return { status: 'SKU localizado · revisar cadastro · título ' + (titulo ? 'OK' : 'não confirmado') +
-        ' · EAN ' + (ean ? 'OK' : 'não confirmado') };
-    }
-    await esperar(() => campos().some(c => valor(c) === produto.sku));
-    if (!identidade()) throw Error('Revisar SKU, variante, título e código de barras.');
+    try { await esperar(identidade, 35); }
+    catch { throw Error('SKU ausente, diferente ou ambíguo na ficha.'); }
+    if (acao === 'reconhecer') return { status: 'SKU localizado' };
     const fotos = () => [...document.querySelectorAll('main img')].filter(img =>
       img.closest('button,[role="button"],li,figure') && /\/(products|files)\//.test(img.src));
     const vazio = () => /Fazer upload de imagens, vídeos ou modelos 3D/i.test(document.querySelector('main').innerText);
@@ -67,7 +74,7 @@ async function operar(url, acao, produto, arquivos) {
     const botoesSalvar = () => [...document.querySelectorAll('button')].filter(b =>
       b.innerText.trim() === 'Salvar' && b.getClientRects().length && !b.disabled);
     if (botoesSalvar().length) throw Error('Há alterações pendentes no cadastro.');
-    if (acao === 'consultar') return { status: 'Produto conferido · sem mídia', livre: true };
+    if (acao === 'consultar') return { status: 'SKU localizado · sem mídia', livre: true };
     if (acao !== 'enviar' || arquivos.length !== produto.photos.length) throw Error('Envio incompleto.');
     const transferencia = new DataTransfer();
     for (const [index, foto] of arquivos.entries()) {
@@ -95,7 +102,7 @@ async function operar(url, acao, produto, arquivos) {
 
 async function navegar(tabId, url) {
   await chrome.tabs.update(tabId, { url });
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 200; i++) {
     const tab = await chrome.tabs.get(tabId);
     if (tab.status === 'complete' && tab.url === url) return;
     await new Promise(resolve => setTimeout(resolve, 300));
@@ -149,17 +156,17 @@ for (const button of [marcar, consultar, enviar]) {
   button.style.cssText = 'cursor:pointer;padding:12px;margin:4px';
   nav.append(button);
 }
-consultar.textContent = 'Conferir na loja';
+consultar.textContent = 'Localizar por SKU';
 enviar.textContent = 'Enviar selecionados';
 const controles = cards.map((card, index) => {
   const selecionar = document.createElement('input');
   selecionar.type = 'checkbox';
   selecionar.style.width = 'auto';
-  selecionar.disabled = !rows[index].photos.length || !rows[index].barcode;
+  selecionar.disabled = !rows[index].photos.length;
   const label = document.createElement('label');
   label.append(selecionar, ' Incluir SKU ' + rows[index].sku);
   const estado = document.createElement('p');
-  estado.textContent = localStorage.getItem(rows[index].sku) || '';
+  estado.textContent = localStorage.getItem('sku:' + rows[index].sku) || '';
   card.lastElementChild.append(label, estado);
   return { selecionar, estado, row: rows[index] };
 });
@@ -177,11 +184,11 @@ async function iniciar(publicar) {
         item.estado.textContent = 'Conferindo…';
         try {
           item.estado.textContent = await processar(tab.id, item.row, publicar);
-          localStorage.setItem(item.row.sku, item.estado.textContent);
+          localStorage.setItem('sku:' + item.row.sku, item.estado.textContent);
           if (publicar) item.selecionar.checked = false;
         } catch (error) {
           item.estado.textContent = (publicar ? 'Fila pausada · ' : 'Não confirmado · ') + error.message;
-          localStorage.setItem(item.row.sku, item.estado.textContent);
+          localStorage.setItem('sku:' + item.row.sku, item.estado.textContent);
           if (publicar) break;
         }
       }
