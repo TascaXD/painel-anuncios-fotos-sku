@@ -476,13 +476,31 @@ public static class PreencherDadosSite
         // O símbolo ≤ não existe em Windows-1252. Preserve-o no HTML do site.
         values = values.Select((value, index) => index == 0 ? value : value.Replace("≤", "&le;")).ToArray();
         var form = OpenForm(sku);
+        return FillForm(sku, form, values, save);
+    }
+
+    internal static string Audit(string sku, Func<string[], string[]> revise)
+    {
+        CheckStop();
+        var form = OpenForm(sku);
+        var fields = form.Fields.Select(field => Read(field.Handle)).ToArray();
+        string[] values;
+        try { values = revise((string[])fields.Clone()); }
+        catch { Finish(form, false); throw; }
+        if (CheckFields(form, fields) != null)
+            throw new InvalidOperationException("Os campos mudaram durante a auditoria. Confira a ficha antes de retomar.");
+        return FillForm(sku, form, values, true, fields);
+    }
+
+    private static string FillForm(string sku, Form form, string[] values, bool save, string[] original = null)
+    {
         if (save && CheckFields(form, values) == null)
         {
             Finish(form, false);
             return "Já conferido, campos idênticos";
         }
 
-        var before = form.Fields.Select(field => Read(field.Handle)).ToArray();
+        var before = original ?? form.Fields.Select(field => Read(field.Handle)).ToArray();
         int attempted = -1;
         try
         {
@@ -491,6 +509,7 @@ public static class PreencherDadosSite
                 RequireForm(form);
                 var handle = form.Fields[index].Handle;
                 if (Read(handle) != before[index]) throw new InvalidOperationException("Um dos campos mudou antes da escrita.");
+                if (Normalize(before[index]) == Normalize(values[index])) continue;
                 attempted = index;
                 Write(handle, values[index]);
                 if (Normalize(Read(handle)) != Normalize(values[index]))

@@ -15,9 +15,10 @@ internal static class DadosSiteApp
     public static int Main(string[] args)
     {
         bool verify = (args.Length == 3 || args.Length == 4) && args[1] == "--verificar";
+        bool audit = args.Length == 3 && args[1] == "--auditar";
         try
         {
-            if (args.Length != 1 && !verify) throw new ArgumentException("Informe a pasta do Painel.");
+            if (args.Length != 1 && !verify && !audit) throw new ArgumentException("Informe a pasta do Painel.");
             string source = Path.GetFullPath(args[0]);
             if (verify)
             {
@@ -39,16 +40,53 @@ internal static class DadosSiteApp
                     if (!gate.WaitOne(0)) throw new InvalidOperationException("Já existe um preenchidor aberto.");
                 }
                 catch (AbandonedMutexException) { /* O Windows transferiu a posse desta fila. */ }
-                try { Run(source); }
+                try { if (audit) AuditFile(args[2]); else Run(source); }
                 finally { gate.ReleaseMutex(); }
             }
             return 0;
         }
         catch (Exception error)
         {
-            if (verify) Console.Error.WriteLine(error.Message);
+            if (audit) File.AppendAllText(args[2] + ".log", "Interrompido. " + error.Message + Environment.NewLine);
+            else if (verify) Console.Error.WriteLine(error.Message);
             else MessageBox.Show(error.Message, "Preenchedor Dados SITE", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return 1;
+        }
+    }
+
+    private static void AuditFile(string file)
+    {
+        var rules = File.ReadAllLines(file, Encoding.UTF8).Where(line => line.Length != 0)
+            .Select(line => line.Split('\t')).ToArray();
+        if (rules.Length == 0 || rules.Any(rule => rule.Length != 4 ||
+            !Regex.IsMatch(rule[0], @"\A[0-9]{1,64}\z") || !Regex.IsMatch(rule[1], @"\A[0-3]\z") ||
+            rule[2].Length == 0))
+            throw new ArgumentException("Cada regra exige SKU, índice do campo, padrão e substituição.");
+        var patterns = rules.Select(rule => new Regex(rule[2], RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+            TimeSpan.FromSeconds(1))).ToArray();
+        File.WriteAllText(file + ".log", "Aguardando a tela Produtos do Vendas." + Environment.NewLine);
+        foreach (var sku in rules.Select(rule => rule[0]).Distinct())
+        {
+            var changes = new HashSet<int>();
+            string status = PreencherDadosSite.Audit(sku, fields =>
+            {
+                for (int i = 0; i < rules.Length; i++)
+                {
+                    if (rules[i][0] != sku) continue;
+                    int field = int.Parse(rules[i][1]);
+                    string updated = patterns[i].Replace(fields[field], rules[i][3]);
+                    if (updated == fields[field]) continue;
+                    if (string.IsNullOrWhiteSpace(updated) || (field == 0 && updated.Length > 65))
+                        throw new InvalidOperationException("A regra produziu um campo vazio ou título acima de 65 caracteres.");
+                    changes.Add(field);
+                    fields[field] = updated;
+                }
+                return fields;
+            });
+            File.AppendAllText(file + ".log", sku + " " + (changes.Count == 0 ?
+                "Sem ocorrência das regras nos campos atuais." :
+                status + " Campos alterados (0 a 3): " + string.Join(", ", changes.OrderBy(index => index))) +
+                Environment.NewLine);
         }
     }
 
