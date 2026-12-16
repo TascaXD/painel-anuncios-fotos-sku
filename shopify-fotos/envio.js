@@ -25,37 +25,17 @@ async function operar(url, acao, produto, arquivos) {
       return { link: links[0] };
     }
 
-    // O Shopify pode mostrar o SKU como texto no grupo de estoque.
-    const identidade = () => {
-      if (location.origin + location.pathname !== url) return false;
-      const encontrados = new Set();
-      const visivel = el => el.getClientRects().length && !el.closest('[hidden],[aria-hidden="true"]');
-      for (const campo of document.querySelectorAll('main input,main textarea')) {
-        if (!visivel(campo)) continue;
-        const nomes = [campo.name, campo.id, campo.getAttribute('aria-label'),
-          ...Array.from(campo.labels || [], label => label.textContent)];
-        if (nomes.some(nome => /(^|[^a-z])sku([^a-z]|$)/i.test(nome || '')))
-          encontrados.add(campo.value.trim());
-      }
-      for (const grupo of document.querySelectorAll('main [role="group"],main fieldset,main [aria-labelledby],main [aria-label]')) {
-        if (!visivel(grupo)) continue;
-        const ids = (grupo.getAttribute('aria-labelledby') || '').split(/\s+/);
-        const nome = grupo.getAttribute('aria-label') ||
-          ids.map(id => document.getElementById(id)?.textContent).join(' ').trim() ||
-          grupo.querySelector(':scope > legend')?.textContent || '';
-        if (!/^SKU(?:\s*\([^)]+\))?$/i.test(nome.trim())) continue;
-        const linhas = grupo.innerText.split(/\n/).map(t => t.trim())
-          .filter(t => t && t !== nome.trim() && t.toUpperCase() !== 'SKU');
-        for (const linha of linhas) encontrados.add(linha);
-      }
-      return encontrados.size === 1 && encontrados.has(produto.sku);
-    };
-    try { await esperar(identidade, 35); }
-    catch { throw Error('SKU ausente, diferente ou ambíguo na ficha.'); }
+    // Use a ficha retornada pela pesquisa exata, inclusive durante a gravação.
+    const mesmaFicha = () => location.origin + location.pathname === url &&
+      /^\/store\/syma-n1\/products\/\d+$/.test(location.pathname);
+    if (!mesmaFicha()) throw Error('A ficha aberta não é a retornada pela pesquisa.');
     if (acao === 'reconhecer') return { status: 'SKU localizado' };
     const fotos = () => [...document.querySelectorAll('main img')].filter(img =>
       img.closest('button,[role="button"],li,figure') && /\/(products|files)\//.test(img.src));
-    const vazio = () => /Fazer upload de imagens, vídeos ou modelos 3D/i.test(document.querySelector('main').innerText);
+    const midiaExistente = () => fotos().length > 0 ||
+      [...document.querySelectorAll('main button[aria-label]')].some(botao =>
+        /mídia principal|^Reordenar (Imagem|Vídeo|Modelo)/i.test(botao.getAttribute('aria-label')));
+    const vazio = () => /Fazer upload de imagens, vídeos ou modelos 3D/i.test(document.querySelector('main')?.innerText || '');
     const entrada = () => [...document.querySelectorAll('main input[type=file]')]
       .filter(input => input.multiple && /image/i.test(input.accept) && !input.disabled);
     if (acao === 'verificar') {
@@ -68,8 +48,8 @@ async function operar(url, acao, produto, arquivos) {
       if (!ordemCorreta) throw Error('Confira a ordem da galeria no Shopify.');
       return { status: 'Galeria e capa conferidas' };
     }
-    await esperar(() => fotos().length || vazio());
-    if (fotos().length || !vazio()) return { status: 'Já possui mídia · pulado' };
+    await esperar(() => midiaExistente() || vazio());
+    if (midiaExistente()) return { status: 'Já possui mídia · pulado' };
     if (entrada().length !== 1) throw Error('Não identifiquei o envio de mídia com segurança.');
     const botoesSalvar = () => [...document.querySelectorAll('button')].filter(b =>
       b.innerText.trim() === 'Salvar' && b.getClientRects().length && !b.disabled);
@@ -84,12 +64,12 @@ async function operar(url, acao, produto, arquivos) {
         produto.photos[index].sha.slice(0,10) + '.jpg', { type: 'image/jpeg' }));
     }
     const input = entrada()[0];
-    if (!identidade() || !vazio() || fotos().length) throw Error('Cadastro alterado durante a conferência.');
+    if (!mesmaFicha() || !input || !vazio() || midiaExistente()) throw Error('A ficha ou a galeria mudou antes do envio.');
     input.files = transferencia.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
     await esperar(() => fotos().length === arquivos.length && fotos().every(img => img.naturalWidth > 0), 90);
     const salvar = botoesSalvar();
-    if (salvar.length > 1 || !identidade()) throw Error('Confira a gravação na aba aberta.');
+    if (salvar.length > 1 || !mesmaFicha()) throw Error('Confira a gravação na aba aberta.');
     if (salvar.length) {
       salvar[0].click();
       await esperar(() => !salvar[0].isConnected || !salvar[0].getClientRects().length);
