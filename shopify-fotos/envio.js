@@ -469,6 +469,204 @@ async function sondarGraphQL(skuTeste, incluirIntrospeccao = true) {
   };
 }
 
+// Envia fotos diretamente via GraphQL Admin (stagedUploadsCreate + upload binário + productCreateMedia).
+async function enviarGraphQL(endpoint, productId, produto, arquivos) {
+  const obterCsrfLocal = () => {
+    const meta = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+    if (meta) return meta;
+    const scripts = [...document.querySelectorAll('script')];
+    for (const sc of scripts) {
+      const serId = sc.getAttribute('data-serialized-id') || '';
+      if (!/csrf/i.test(serId)) continue;
+      const bruto = (sc.textContent || sc.innerText || '').trim();
+      if (!bruto) continue;
+      try {
+        const parsed = JSON.parse(bruto);
+        if (typeof parsed === 'string' && parsed.length >= 10) return parsed;
+        if (parsed?.token) return parsed.token;
+      } catch {
+        if (bruto.length >= 10) return bruto;
+      }
+    }
+    for (const sc of scripts) {
+      const txt = sc.textContent || sc.innerText || '';
+      const m = txt.match(/"csrfToken"\s*:\s*"([^"]{10,})"/) ||
+        txt.match(/csrf_token["']?\s*[:=]\s*["']([^"']{10,})["']/i);
+      if (m) return m[1];
+    }
+    const cookies = typeof document.cookie === 'string' ? document.cookie : '';
+    const mCookie = cookies.match(/(?:^|;\s*)(?:csrf_token|_csrf|XSRF-TOKEN)=([^;]+)/);
+    return mCookie ? decodeURIComponent(mCookie[1]) : '';
+  };
+
+  const csrf = obterCsrfLocal();
+  const headers = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+    'X-Requested-With': 'XMLHttpRequest'
+  };
+  if (csrf) headers['X-CSRF-Token'] = csrf;
+
+  const executarGql = async (query, variables = {}) => {
+    const resp = await fetch(endpoint, {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify({ query, variables })
+    });
+    const texto = await resp.text();
+    let json = null;
+    try { json = JSON.parse(texto); } catch {}
+    if (!resp.ok || json?.errors?.length || !json?.data) {
+      const msg = json?.errors?.[0]?.message || texto.slice(0, 200) || ('HTTP ' + resp.status);
+      throw Error(msg);
+    }
+    return json.data;
+  };
+
+  let fotosAnexadas = 0;
+  try {
+    // Trava anti-duplicação: confirma que o produto ainda está sem mídia.
+    const check = await executarGql(
+      'query($id: ID!) { product(id: $id) { id mediaCount { count } media(first: 1) { edges { node { id } } } } }',
+      { id: productId }
+    );
+    const qtdAtual = typeof check.product?.mediaCount?.count === 'number'
+      ? check.product.mediaCount.count
+      : (check.product?.media?.edges?.length || 0);
+    if (qtdAtual > 0 || (check.product?.media?.edges?.length || 0) > 0) {
+      return { ok: true, status: 'Já possui mídia · pulado' };
+    }
+
+    if (!arquivos.length || arquivos.length !== produto.photos.length) {
+      return { ok: false, podeFallback: true, erro: 'Envio incompleto.' };
+    }
+
+    const itens = arquivos.map((b64, index) => {
+      const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+      const ordem = String(index + 1).padStart(2, '0');
+      const filename = produto.sku + '_' + ordem + '_' + produto.photos[index].sha.slice(0, 10) + '.jpg';
+      return {
+        filename,
+        blob: new Blob([bytes], { type: 'image/jpeg' }),
+        input: {
+          filename,
+          mimeType: 'image/jpeg',
+          httpMethod: 'POST',
+          resource: 'IMAGE',
+          fileSize: String(bytes.length)
+        }
+      };
+    });
+
+    // Etapa 1: stagedUploadsCreate
+    const stagedData = await executarGql(
+      'mutation($input: [StagedUploadInput!]!) { stagedUploadsCreate(input: $input) { stagedTargets { url resourceUrl parameters { name value } } userErrors { field message } } }',
+      { input: itens.map(i => i.input) }
+    );
+    const stagedRes = stagedData.stagedUploadsCreate;
+    if (stagedRes?.userErrors?.length) {
+      throw Error(stagedRes.userErrors.map(e => e.message).join('; '));
+    }
+    const targets = stagedRes?.stagedTargets || [];
+    if (targets.length !== itens.length) {
+      throw Error('Quantidade de destinos de upload divergente.');
+    }
+
+    // Etapa 2: Upload binário para cada destino temporário
+    for (let i = 0; i < targets.length; i++) {
+      const target = targets[i];
+      const form = new FormData();
+      for (const param of target.parameters || []) {
+        form.append(param.name, param.value);
+      }
+      form.append('file', itens[i].blob, itens[i].filename);
+      const up = await fetch(target.url, {
+        method: 'POST',
+        credentials: 'omit',
+        body: form
+      });
+      if (!up.ok) {
+        const errTxt = await up.text().catch(() => '');
+        throw Error('Falha no upload de ' + itens[i].filename + ': HTTP ' + up.status + (errTxt ? ' ' + errTxt.slice(0, 120) : ''));
+      }
+    }
+
+    // Etapa 3: productCreateMedia (capa primeiro, depois as restantes)
+    const alt = produto.title || ('SKU ' + produto.sku);
+    const mutCriar = 'mutation($productId: ID!, $media: [CreateMediaInput!]!) { productCreateMedia(productId: $productId, media: $media) { media { id status } mediaUserErrors { field message } } }';
+
+    const criarCapa = await executarGql(mutCriar, {
+      productId,
+      media: [{ originalSource: targets[0].resourceUrl, mediaContentType: 'IMAGE', alt }]
+    });
+    const capaRes = criarCapa.productCreateMedia;
+    if (capaRes?.mediaUserErrors?.length) {
+      throw Error(capaRes.mediaUserErrors.map(e => e.message).join('; '));
+    }
+    const capaMediaId = capaRes?.media?.[0]?.id || null;
+    fotosAnexadas = 1;
+
+    if (targets.length > 1) {
+      const criarResto = await executarGql(mutCriar, {
+        productId,
+        media: targets.slice(1).map(t => ({
+          originalSource: t.resourceUrl,
+          mediaContentType: 'IMAGE',
+          alt
+        }))
+      });
+      const restoRes = criarResto.productCreateMedia;
+      if (restoRes?.mediaUserErrors?.length) {
+        throw Error(restoRes.mediaUserErrors.map(e => e.message).join('; '));
+      }
+      fotosAnexadas = targets.length;
+    }
+
+    // Etapa 4: Conferência via GraphQL (até 30s)
+    const limite = Date.now() + 30000;
+    while (Date.now() < limite) {
+      const conf = await executarGql(
+        'query($id: ID!) { product(id: $id) { mediaCount { count } featuredMedia { id status } media(first: 20) { edges { node { id status } } } } }',
+        { id: productId }
+      );
+      const prodConf = conf.product;
+      const lista = (prodConf?.media?.edges || []).map(e => e.node);
+      if (prodConf?.featuredMedia?.status === 'FAILED' || lista.some(m => m.status === 'FAILED')) {
+        return {
+          ok: false,
+          podeFallback: false,
+          erro: 'Shopify marcou mídia com status FAILED (' + fotosAnexadas + ' foto(s) enviada(s); confira no Shopify).'
+        };
+      }
+      const total = typeof prodConf?.mediaCount?.count === 'number'
+        ? prodConf.mediaCount.count
+        : lista.length;
+      const capaOk = !capaMediaId || prodConf?.featuredMedia?.id === capaMediaId;
+      const pendente = lista.some(m => m.status === 'PROCESSING');
+      if (total === produto.photos.length && capaOk && !pendente) {
+        return { ok: true, status: 'Galeria e capa conferidas (rápido)' };
+      }
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+
+    return {
+      ok: false,
+      podeFallback: false,
+      erro: 'Timeout aguardando confirmação da mídia via GraphQL (' + fotosAnexadas + ' foto(s) enviada(s); confira no Shopify).'
+    };
+  } catch (err) {
+    if (fotosAnexadas > 0) {
+      return {
+        ok: false,
+        podeFallback: false,
+        erro: err.message + ' (' + fotosAnexadas + ' foto(s) já anexada(s) via GraphQL; confira no Shopify antes de tentar novamente.)'
+      };
+    }
+    return { ok: false, podeFallback: true, erro: err.message };
+  }
+}
+
 function urlConfere(atualStr, alvoStr) {
   if (!atualStr || !alvoStr) return false;
   if (atualStr === alvoStr) return true;
@@ -499,6 +697,8 @@ let workerTabId = null;
 let workerWindowId = null;
 let abaEhDoUsuario = false;
 let graphqlDisponivel = null;
+let graphqlEndpoint = null;
+let graphqlUploadDisponivel = null;
 
 async function obterAbaTrabalho() {
   if (workerTabId !== null) {
@@ -540,7 +740,26 @@ async function tentarConsultaRapida(tabId, sku) {
     return null;
   }
   graphqlDisponivel = true;
+  graphqlEndpoint = result.endpoint;
   return result;
+}
+
+async function carregarArquivosValidados(row) {
+  const arquivos = [];
+  for (const foto of row.photos) {
+    const resposta = await fetch(chrome.runtime.getURL(foto.src));
+    const dados = await resposta.arrayBuffer();
+    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', dados)),
+      b => b.toString(16).padStart(2, '0')).join('');
+    if (hash !== foto.sha) throw Error('Arquivo alterado após a seleção.');
+    const reader = new FileReader();
+    arquivos.push(await new Promise((resolve, reject) => {
+      reader.onload = () => resolve(reader.result.split(',')[1]);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(new Blob([dados]));
+    }));
+  }
+  return arquivos;
 }
 
 async function processar(tabId, row, publicar, onProgresso = () => {}) {
@@ -568,6 +787,21 @@ async function processar(tabId, row, publicar, onProgresso = () => {}) {
         return 'SKU localizado (rápido)' + (prod.mediaCount > 0 ? ' · já possui mídia (' + prod.mediaCount + ')' : ' · sem mídia');
       }
       if (prod.mediaCount > 0) return 'Já possui mídia · pulado';
+      if (graphqlUploadDisponivel !== false && graphqlEndpoint) {
+        onProgresso('Enviando fotos (rápido)…');
+        const arquivos = await carregarArquivosValidados(row);
+        const [{ result: resGql }] = await chrome.scripting.executeScript({
+          target: { tabId },
+          func: enviarGraphQL,
+          args: [graphqlEndpoint, prod.id, row, arquivos]
+        });
+        if (resGql?.ok) return resGql.status;
+        if (resGql && !resGql.podeFallback) {
+          throw Error(resGql.erro || 'Falha no envio via GraphQL.');
+        }
+        graphqlUploadDisponivel = false;
+        onProgresso('Fallback para tela…');
+      }
     }
   }
 
@@ -609,20 +843,7 @@ async function processar(tabId, row, publicar, onProgresso = () => {}) {
   }
 
   onProgresso('Enviando fotos…');
-  const arquivos = [];
-  for (const foto of row.photos) {
-    const resposta = await fetch(chrome.runtime.getURL(foto.src));
-    const dados = await resposta.arrayBuffer();
-    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', dados)),
-      b => b.toString(16).padStart(2,'0')).join('');
-    if (hash !== foto.sha) throw Error('Arquivo alterado após a seleção.');
-    const reader = new FileReader();
-    arquivos.push(await new Promise((resolve, reject) => {
-      reader.onload = () => resolve(reader.result.split(',')[1]);
-      reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(new Blob([dados]));
-    }));
-  }
+  const arquivos = await carregarArquivosValidados(row);
   const envio = await executar(link, 'enviar', arquivos);
   if (!envio.enviado) return envio.status;
   onProgresso('Salvando…');
