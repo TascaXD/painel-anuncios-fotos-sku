@@ -308,18 +308,93 @@ async function sondarGraphQL(skuTeste, incluirIntrospeccao = true) {
   for (const rec of recursosDetectados) {
     try {
       const parsed = new URL(rec, location.origin);
+      if (/shopifycdn\.com$/i.test(parsed.hostname) || /\.(?:js|css|map)(?:$|\?)/i.test(parsed.pathname)) continue;
       if (parsed.origin === location.origin || /admin\.shopify\.com$/i.test(parsed.hostname)) {
         adicionar(parsed.pathname);
         if (parsed.search) adicionar(parsed.pathname + parsed.search);
       }
     } catch {}
   }
-  adicionar('/api/shopify/syma-n1');
-  adicionar('/store/syma-n1/admin/internal/web/graphql/core');
   adicionar('/store/syma-n1/admin/api/2025-01/graphql.json');
+  adicionar('/api/shopify/syma-n1');
 
-  const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-  const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
+  const extrairDeHtml = html => {
+    const mMeta = html.match(/<meta[^>]+name=["']csrf-token["'][^>]+content=["']([^"']{10,})["']/i) ||
+      html.match(/<meta[^>]+content=["']([^"']{10,})["'][^>]+name=["']csrf-token["']/i);
+    if (mMeta) return { token: mMeta[1], fonte: 'ssr-meta' };
+    const mSer = html.match(/data-serialized-id=["'][^"']*csrf[^"']*["'][^>]*>([\s\S]*?)<\/script>/i);
+    if (mSer) {
+      const bruto = mSer[1].trim();
+      try {
+        const parsed = JSON.parse(bruto);
+        if (typeof parsed === 'string' && parsed.length >= 10) return { token: parsed, fonte: 'ssr-serialized' };
+        if (parsed?.token) return { token: parsed.token, fonte: 'ssr-serialized' };
+      } catch {
+        if (bruto.length >= 10) return { token: bruto, fonte: 'ssr-serialized' };
+      }
+    }
+    const mJson = html.match(/"csrfToken"\s*:\s*"([^"]{10,})"/) ||
+      html.match(/csrf_token["']?\s*[:=]\s*["']([^"']{10,})["']/i);
+    if (mJson) return { token: mJson[1], fonte: 'ssr-script' };
+    return null;
+  };
+
+  const obterCsrf = async () => {
+    const meta = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+    if (meta) return { token: meta, fonte: 'meta' };
+
+    const scripts = [...document.querySelectorAll('script')];
+    for (const sc of scripts) {
+      const serId = sc.getAttribute('data-serialized-id') || '';
+      if (!/csrf/i.test(serId)) continue;
+      const bruto = (sc.textContent || sc.innerText || '').trim();
+      if (!bruto) continue;
+      try {
+        const parsed = JSON.parse(bruto);
+        if (typeof parsed === 'string' && parsed.length >= 10) return { token: parsed, fonte: 'serialized:' + serId };
+        if (parsed?.token) return { token: parsed.token, fonte: 'serialized:' + serId };
+      } catch {
+        if (bruto.length >= 10) return { token: bruto, fonte: 'serialized:' + serId };
+      }
+    }
+
+    for (const sc of scripts) {
+      const txt = sc.textContent || sc.innerText || '';
+      const m = txt.match(/"csrfToken"\s*:\s*"([^"]{10,})"/) ||
+        txt.match(/csrf_token["']?\s*[:=]\s*["']([^"']{10,})["']/i);
+      if (m) return { token: m[1], fonte: 'script' };
+    }
+
+    const cookies = typeof document.cookie === 'string' ? document.cookie : '';
+    const mCookie = cookies.match(/(?:^|;\s*)(?:csrf_token|_csrf|XSRF-TOKEN)=([^;]+)/);
+    if (mCookie) return { token: decodeURIComponent(mCookie[1]), fonte: 'cookie' };
+
+    try {
+      const resp = await fetch('/store/syma-n1/products', {
+        method: 'GET',
+        credentials: 'include',
+        headers: { Accept: 'text/html' }
+      });
+      if (resp.ok) {
+        const html = await resp.text();
+        const achado = extrairDeHtml(html);
+        if (achado) return achado;
+      }
+    } catch {}
+    return { token: '', fonte: 'nao-encontrado' };
+  };
+
+  const serializedIds = [...document.querySelectorAll('script')]
+    .map(sc => sc.getAttribute('data-serialized-id'))
+    .filter(Boolean)
+    .slice(0, 15);
+
+  const { token: csrf, fonte: csrfFonte } = await obterCsrf();
+  const headers = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+    'X-Requested-With': 'XMLHttpRequest'
+  };
   if (csrf) headers['X-CSRF-Token'] = csrf;
 
   const executarGql = async (endpoint, query, variables = {}) => {
@@ -370,6 +445,7 @@ async function sondarGraphQL(skuTeste, incluirIntrospeccao = true) {
       return {
         ok: true,
         endpoint,
+        csrfFonte,
         ms: Date.now() - t0,
         produtos,
         temStagedUploads,
@@ -381,7 +457,13 @@ async function sondarGraphQL(skuTeste, incluirIntrospeccao = true) {
       detalhesErro.push(`${endpoint}: ${err.message}`);
     }
   }
-  return { ok: false, detalhesErro, recursosDetectados: recursosDetectados.slice(0, 20) };
+  return {
+    ok: false,
+    csrfFonte,
+    serializedIds,
+    detalhesErro,
+    recursosDetectados: recursosDetectados.slice(0, 20)
+  };
 }
 
 async function navegar(tabId, url) {
@@ -622,6 +704,7 @@ testarGql.onclick = async () => {
       diag.textContent = JSON.stringify({
         skuTestado: marcado.row.sku,
         endpoint: result.endpoint,
+        csrfFonte: result.csrfFonte,
         tempoMs: result.ms,
         produtos: result.produtos,
         stagedUploadsCreateNoSchema: result.temStagedUploads,
@@ -632,8 +715,13 @@ testarGql.onclick = async () => {
       const recursos = result?.recursosDetectados?.length
         ? result.recursosDetectados.join('\n')
         : '(nenhum encontrado)';
+      const serialized = result?.serializedIds?.length
+        ? result.serializedIds.join(', ')
+        : '(nenhum)';
       diag.textContent = 'GraphQL indisponível (fallback para Fase 1 ativo):\n' +
+        'CSRF fonte: ' + (result?.csrfFonte || 'desconhecida') + '\n' +
         (result?.detalhesErro || ['Sem resposta']).join('\n') +
+        '\n\nSerialized IDs no DOM: ' + serialized +
         '\n\nRecursos graphql/api detectados na aba:\n' + recursos;
     }
   } catch (err) {
