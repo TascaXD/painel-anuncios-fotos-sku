@@ -44,7 +44,7 @@ async function operar(url, acao, produto, arquivos, opcoes = {}) {
       return new RegExp('(?:sku|c[óo]digo)[^\\n\\r]{0,30}\\b' + esc + '\\b', 'i').test(textoMain);
     };
     if (opcoes?.validarSku) {
-      const limiteSku = Date.now() + 15000;
+      const limiteSku = Date.now() + 90000;
       while (Date.now() < limiteSku && !skuConfereNaFicha(produto.sku)) {
         await new Promise(resolve => setTimeout(resolve, 300));
       }
@@ -292,12 +292,34 @@ async function operar(url, acao, produto, arquivos, opcoes = {}) {
 
 // Sonda somente leitura no GraphQL interno/Admin usando cookies da sessão já logada.
 async function sondarGraphQL(skuTeste, incluirIntrospeccao = true) {
-  const endpoints = [
-    '/store/syma-n1/admin/internal/web/graphql/core',
-    '/store/syma-n1/admin/api/2025-01/graphql.json'
-  ];
+  let recursosDetectados = [];
+  try {
+    recursosDetectados = [...new Set(
+      performance.getEntriesByType('resource')
+        .map(e => e.name)
+        .filter(u => /graphql|\/api\/shopify\//i.test(u))
+    )];
+  } catch {}
+
+  const candidatos = [];
+  const adicionar = u => {
+    if (u && !candidatos.includes(u)) candidatos.push(u);
+  };
+  for (const rec of recursosDetectados) {
+    try {
+      const parsed = new URL(rec, location.origin);
+      if (parsed.origin === location.origin || /admin\.shopify\.com$/i.test(parsed.hostname)) {
+        adicionar(parsed.pathname);
+        if (parsed.search) adicionar(parsed.pathname + parsed.search);
+      }
+    } catch {}
+  }
+  adicionar('/api/shopify/syma-n1');
+  adicionar('/store/syma-n1/admin/internal/web/graphql/core');
+  adicionar('/store/syma-n1/admin/api/2025-01/graphql.json');
+
   const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-  const headers = { 'Content-Type': 'application/json' };
+  const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
   if (csrf) headers['X-CSRF-Token'] = csrf;
 
   const executarGql = async (endpoint, query, variables = {}) => {
@@ -317,7 +339,7 @@ async function sondarGraphQL(skuTeste, incluirIntrospeccao = true) {
   const qComMedia = 'query($q: String!) { products(first: 2, query: $q) { edges { node { id title media(first: 10) { edges { node { id } } } } } } }';
   const detalhesErro = [];
 
-  for (const endpoint of endpoints) {
+  for (const endpoint of candidatos) {
     const t0 = Date.now();
     try {
       let r = await executarGql(endpoint, qComCount, { q: 'sku:' + skuTeste });
@@ -352,13 +374,14 @@ async function sondarGraphQL(skuTeste, incluirIntrospeccao = true) {
         produtos,
         temStagedUploads,
         temProductCreateMedia,
+        recursosDetectados: recursosDetectados.slice(0, 20),
         detalhesErro
       };
     } catch (err) {
       detalhesErro.push(`${endpoint}: ${err.message}`);
     }
   }
-  return { ok: false, detalhesErro };
+  return { ok: false, detalhesErro, recursosDetectados: recursosDetectados.slice(0, 20) };
 }
 
 async function navegar(tabId, url) {
@@ -606,8 +629,12 @@ testarGql.onclick = async () => {
       }, null, 2);
     } else {
       graphqlDisponivel = false;
+      const recursos = result?.recursosDetectados?.length
+        ? result.recursosDetectados.join('\n')
+        : '(nenhum encontrado)';
       diag.textContent = 'GraphQL indisponível (fallback para Fase 1 ativo):\n' +
-        (result?.detalhesErro || ['Sem resposta']).join('\n');
+        (result?.detalhesErro || ['Sem resposta']).join('\n') +
+        '\n\nRecursos graphql/api detectados na aba:\n' + recursos;
     }
   } catch (err) {
     diag.textContent = 'Erro ao rodar sonda: ' + err.message;
