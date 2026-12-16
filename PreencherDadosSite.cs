@@ -311,6 +311,38 @@ public static class PreencherDadosSite
             throw new InvalidOperationException("A pesquisa não ficou no SKU solicitado.");
         Send(search.Handle, Character, '\r', IntPtr.Zero);
 
+        IntPtr product;
+        try
+        {
+            product = OpenSearchResult(main, products, search, owner, sku, 8);
+        }
+        catch (TimeoutException)
+        {
+            // A grade pode estar atualizando quando recebe o primeiro clique.
+            product = OpenSearchResult(main, products, search, owner, sku, 22);
+        }
+        var productControls = VisibleControls(product);
+        var tabs = ProductTabs(productControls, product);
+        if (Query(tabs, GetSelectedTab) != 0) Send(tabs, SelectTabWithFocus, 0, IntPtr.Zero);
+        if (Query(tabs, GetSelectedTab) != 0) throw new InvalidOperationException("Não reconheci Dados principais.");
+        var code = VisibleControls(product).Where(item => item.Type == "TJvValidateEdit")
+            .OrderBy(item => item.Bounds.Top).ThenBy(item => item.Bounds.Left).FirstOrDefault();
+        if (code == null || Read(code.Handle).Trim() != sku)
+            throw new InvalidOperationException("O código do cadastro aberto é diferente do SKU pedido. Nenhum campo foi preenchido.");
+        if (GetForegroundWindow() != product) throw new InvalidOperationException("O cadastro perdeu o foco.");
+        Send(tabs, SelectTabWithFocus, DadosSiteTab, IntPtr.Zero);
+        return product;
+    }
+
+    private static IntPtr OpenSearchResult(IntPtr main, IntPtr products, Control search, uint owner, string sku, int seconds)
+    {
+        Thread.Sleep(750);
+        CheckStop();
+        var foreground = GetForegroundWindow();
+        if (ClassName(foreground) == "TCad_Produtos" && VendasProcess(foreground) == owner)
+            return foreground;
+        if (foreground != main || Read(search.Handle) != sku)
+            throw new InvalidOperationException("A janela ou a pesquisa mudou antes de abrir o SKU " + sku + ".");
         var grids = VisibleControls(products).Where(item => item.Type == "TDBGrid" &&
             item.Bounds.Top > search.Bounds.Bottom && IsWindowEnabled(item.Handle))
             .OrderBy(item => item.Bounds.Top).ToList();
@@ -328,19 +360,18 @@ public static class PreencherDadosSite
                 throw new InvalidOperationException("Não foi possível abrir o resultado da pesquisa.");
         }
 
-        var product = WaitForWindow(window => ClassName(window) == "TCad_Produtos" && VendasProcess(window) == owner,
-            30, "A pesquisa não abriu um cadastro de produto.");
-        var productControls = VisibleControls(product);
-        var tabs = ProductTabs(productControls, product);
-        if (Query(tabs, GetSelectedTab) != 0) Send(tabs, SelectTabWithFocus, 0, IntPtr.Zero);
-        if (Query(tabs, GetSelectedTab) != 0) throw new InvalidOperationException("Não reconheci Dados principais.");
-        var code = VisibleControls(product).Where(item => item.Type == "TJvValidateEdit")
-            .OrderBy(item => item.Bounds.Top).ThenBy(item => item.Bounds.Left).FirstOrDefault();
-        if (code == null || Read(code.Handle).Trim() != sku)
-            throw new InvalidOperationException("O código do cadastro aberto é diferente do SKU pedido. Nenhum campo foi preenchido.");
-        if (GetForegroundWindow() != product) throw new InvalidOperationException("O cadastro perdeu o foco.");
-        Send(tabs, SelectTabWithFocus, DadosSiteTab, IntPtr.Zero);
-        return product;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (clock.Elapsed.TotalSeconds < seconds)
+        {
+            CheckStop();
+            foreground = GetForegroundWindow();
+            if (ClassName(foreground) == "TCad_Produtos" && VendasProcess(foreground) == owner)
+                return foreground;
+            if (foreground != main)
+                throw new InvalidOperationException("O Vendas mudou de janela ao abrir o SKU " + sku + ".");
+            Thread.Sleep(200);
+        }
+        throw new TimeoutException("A pesquisa não abriu a ficha do SKU " + sku + ".");
     }
 
     private static IntPtr ProductTabs(List<Control> controls, IntPtr form)
