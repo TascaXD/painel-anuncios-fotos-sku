@@ -171,6 +171,19 @@ async function operar(url, acao, produto, arquivos, opcoes = {}) {
       }
       return { status: 'Galeria e capa conferidas' };
     }
+    if (acao === 'salvar') {
+      const limiteSalvar = Date.now() + 10000;
+      while (Date.now() < limiteSalvar && !botoesSalvar().length) {
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
+      const salvar = botoesSalvar();
+      if (salvar.length > 1 || !mesmaFicha()) throw Error('Confira a gravação na aba aberta.');
+      if (salvar.length === 1) {
+        clicar(salvar[0]);
+        await esperar(() => !salvar[0].isConnected || !salvar[0].getClientRects().length || salvar[0].disabled, 60, 'Salvar');
+      }
+      return { salvo: true };
+    }
     await esperar(() => midiaExistente() || vazio(), 90, 'seção Mídia');
     if (midiaExistente()) return { status: 'Já possui mídia · pulado' };
     const entradasMain = entradaNoContainer(document.querySelector('main'));
@@ -252,20 +265,10 @@ async function operar(url, acao, produto, arquivos, opcoes = {}) {
     if (arquivos.length > 1) {
       await enviarLote(arquivos.slice(1), 1, arquivos.length);
     }
-    const limiteSalvar = Date.now() + 10000;
-    while (Date.now() < limiteSalvar && !botoesSalvar().length) {
-      await new Promise(resolve => setTimeout(resolve, 300));
-    }
-    const salvar = botoesSalvar();
-    if (salvar.length > 1 || !mesmaFicha()) throw Error('Confira a gravação na aba aberta.');
-    if (salvar.length === 1) {
-      clicar(salvar[0]);
-      await esperar(() => !salvar[0].isConnected || !salvar[0].getClientRects().length || salvar[0].disabled, 60, 'Salvar');
-    }
     return { enviado: true };
   } catch (error) {
     let extras = '';
-    if (acao === 'enviar') {
+    if (acao === 'enviar' || acao === 'salvar') {
       const main = document.querySelector('main');
       const titulos = main ? [...main.querySelectorAll('h1, h2, h3, h4, p, span, label, legend, div')]
         .filter(el => /^M[ií]dia$|^Media$/i.test((el.innerText || el.textContent || '').trim())) : [];
@@ -466,11 +469,27 @@ async function sondarGraphQL(skuTeste, incluirIntrospeccao = true) {
   };
 }
 
+function urlConfere(atualStr, alvoStr) {
+  if (!atualStr || !alvoStr) return false;
+  if (atualStr === alvoStr) return true;
+  try {
+    const atual = new URL(atualStr);
+    const alvo = new URL(alvoStr);
+    if (atual.origin !== alvo.origin || atual.pathname !== alvo.pathname) return false;
+    if (alvo.searchParams.has('query')) {
+      return atual.searchParams.get('query') === alvo.searchParams.get('query');
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function navegar(tabId, url) {
   await chrome.tabs.update(tabId, { url });
   for (let i = 0; i < 400; i++) {
     const tab = await chrome.tabs.get(tabId);
-    if (tab.status === 'complete' && tab.url === url) return;
+    if (tab.status === 'complete' && urlConfere(tab.url, url)) return;
     await new Promise(resolve => setTimeout(resolve, 300));
   }
   throw Error('Timeout aguardando carregamento da página (120s). Confira a aba e o login da loja.');
@@ -524,7 +543,7 @@ async function tentarConsultaRapida(tabId, sku) {
   return result;
 }
 
-async function processar(tabId, row, publicar) {
+async function processar(tabId, row, publicar, onProgresso = () => {}) {
   const executar = async (url, acao, arquivos = [], opcoes = {}) => {
     const [{ result }] = await chrome.scripting.executeScript({
       target: { tabId }, func: operar, args: [url, acao, row, arquivos, opcoes]
@@ -534,6 +553,7 @@ async function processar(tabId, row, publicar) {
   };
 
   let link = null;
+  onProgresso('Buscando SKU…');
   const rapido = await tentarConsultaRapida(tabId, row.sku);
   if (rapido && rapido.produtos.length > 1) {
     throw Error('Mais de um produto encontrado.');
@@ -561,7 +581,9 @@ async function processar(tabId, row, publicar) {
   }
 
   if (link) {
+    onProgresso('Abrindo ficha…');
     await navegar(tabId, link);
+    onProgresso('Verificando mídia…');
     const acaoInicial = publicar ? 'consultar' : 'reconhecer';
     const res = await executar(link, acaoInicial, [], { validarSku: usouCache });
     if (res.cacheInvalido) {
@@ -573,16 +595,20 @@ async function processar(tabId, row, publicar) {
   }
 
   if (!link) {
+    onProgresso('Buscando SKU…');
     const busca = loja + '?query=' + encodeURIComponent('sku:' + row.sku);
     await navegar(tabId, busca);
     ({ link } = await executar(busca, 'buscar'));
     localStorage.setItem('link:' + row.sku, link);
+    onProgresso('Abrindo ficha…');
     await navegar(tabId, link);
+    onProgresso('Verificando mídia…');
     if (!publicar) return (await executar(link, 'reconhecer')).status;
     const consulta = await executar(link, 'consultar');
     if (!consulta.livre) return consulta.status;
   }
 
+  onProgresso('Enviando fotos…');
   const arquivos = [];
   for (const foto of row.photos) {
     const resposta = await fetch(chrome.runtime.getURL(foto.src));
@@ -599,6 +625,9 @@ async function processar(tabId, row, publicar) {
   }
   const envio = await executar(link, 'enviar', arquivos);
   if (!envio.enviado) return envio.status;
+  onProgresso('Salvando…');
+  await executar(link, 'salvar');
+  onProgresso('Conferindo galeria…');
   return (await executar(link, 'verificar')).status;
 }
 
@@ -657,7 +686,9 @@ async function iniciar(publicar) {
       for (const item of fila) {
         item.estado.textContent = 'Conferindo…';
         try {
-          item.estado.textContent = await processar(tabId, item.row, publicar);
+          item.estado.textContent = await processar(tabId, item.row, publicar, msg => {
+            item.estado.textContent = msg;
+          });
           localStorage.setItem('sku:' + item.row.sku, item.estado.textContent);
           if (publicar) item.selecionar.checked = false;
         } catch (error) {
