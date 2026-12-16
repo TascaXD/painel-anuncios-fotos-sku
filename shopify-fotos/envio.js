@@ -1,16 +1,16 @@
 const loja = 'https://admin.shopify.com/store/syma-n1/products';
 
 // Executada isoladamente na aba de produtos da loja.
-async function operar(url, acao, produto, arquivos) {
+async function operar(url, acao, produto, arquivos, opcoes = {}) {
   if (location.href.split('?')[0] !== url.split('?')[0]) return { erro: 'Confira a loja e o login.' };
-  const esperar = async (obter, segundos = 15) => {
+  const esperar = async (obter, segundos = 60, etapa = 'operação') => {
     const limite = Date.now() + segundos * 1000;
     while (Date.now() < limite) {
       const resultado = obter();
       if (resultado) return resultado;
       await new Promise(resolve => setTimeout(resolve, 300));
     }
-    throw Error('A tela não confirmou a operação. Confira o produto no Shopify.');
+    throw Error('Timeout aguardando ' + etapa + ' (' + segundos + 's). Confira o produto no Shopify.');
   };
   try {
     if (acao === 'buscar') {
@@ -23,7 +23,7 @@ async function operar(url, acao, produto, arquivos) {
         const encontrados = [...document.querySelectorAll('main a[href]')]
           .filter(a => a.origin === location.origin && /^\/store\/syma-n1\/products\/\d+$/.test(a.pathname));
         return encontrados.length && [...new Set(encontrados.map(a => a.origin + a.pathname))];
-      }, 40);
+      }, 90, 'busca do SKU');
       if (links.length !== 1) throw Error('Mais de um produto encontrado.');
       return { link: links[0] };
     }
@@ -32,6 +32,24 @@ async function operar(url, acao, produto, arquivos) {
     const mesmaFicha = () => location.origin + location.pathname === url &&
       /^\/store\/syma-n1\/products\/\d+$/.test(location.pathname);
     if (!mesmaFicha()) throw Error('A ficha aberta não é a retornada pela pesquisa.');
+    const skuConfereNaFicha = skuEsperado => {
+      const skuStr = String(skuEsperado || '').trim();
+      if (!skuStr) return false;
+      const inputs = [...document.querySelectorAll('main input')];
+      const inputsSku = inputs.filter(i => /sku/i.test((i.name || '') + ' ' + (i.id || '') + ' ' + (i.getAttribute('aria-label') || '')));
+      if (inputsSku.some(i => (i.value || '').trim() === skuStr)) return true;
+      if (inputs.some(i => (i.value || '').trim() === skuStr)) return true;
+      const textoMain = document.querySelector('main')?.innerText || '';
+      const esc = skuStr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp('(?:sku|c[óo]digo)[^\\n\\r]{0,30}\\b' + esc + '\\b', 'i').test(textoMain);
+    };
+    if (opcoes?.validarSku) {
+      const limiteSku = Date.now() + 15000;
+      while (Date.now() < limiteSku && !skuConfereNaFicha(produto.sku)) {
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
+      if (!skuConfereNaFicha(produto.sku)) return { cacheInvalido: true };
+    }
     if (acao === 'reconhecer') return { status: 'SKU localizado' };
     const visivel = el => Boolean(el && el.getClientRects().length && !el.disabled && el.getAttribute('aria-disabled') !== 'true');
     const textoEl = el => ((el.innerText || el.textContent || '') + ' ' + (el.getAttribute('aria-label') || '')).trim();
@@ -138,7 +156,7 @@ async function operar(url, acao, produto, arquivos) {
       b.innerText.trim() === 'Salvar' && b.getClientRects().length && !b.disabled);
 
     if (acao === 'verificar') {
-      await esperar(() => fotos().length === produto.photos.length);
+      await esperar(() => fotos().length === produto.photos.length && !botoesSalvar().length, 60, 'conferência da galeria');
       const imagens = fotos();
       const marcadores = produto.photos.map((foto, index) =>
         produto.sku + '_' + String(index + 1).padStart(2, '0') + '_' + foto.sha.slice(0, 10));
@@ -153,7 +171,7 @@ async function operar(url, acao, produto, arquivos) {
       }
       return { status: 'Galeria e capa conferidas' };
     }
-    await esperar(() => midiaExistente() || vazio());
+    await esperar(() => midiaExistente() || vazio(), 90, 'seção Mídia');
     if (midiaExistente()) return { status: 'Já possui mídia · pulado' };
     const entradasMain = entradaNoContainer(document.querySelector('main'));
     if (entradasMain.length !== 1 && !botaoUploadInicial()) {
@@ -185,7 +203,7 @@ async function operar(url, acao, produto, arquivos) {
         const inputDireto = entradasDiretas[0];
         inputDireto.files = transferencia.files;
         inputDireto.dispatchEvent(new Event('change', { bubbles: true }));
-        await esperar(() => fotos().length === esperadoTotal && fotos().every(img => img.naturalWidth > 0), 90);
+        await esperar(() => fotos().length === esperadoTotal && fotos().every(img => img.naturalWidth > 0), 120, 'carregamento das fotos na galeria');
         return;
       }
       const gatilho = indiceInicial === 0 ? botaoUploadInicial() : botaoAdicionarMidia();
@@ -205,7 +223,7 @@ async function operar(url, acao, produto, arquivos) {
           }
         }
         return null;
-      }, 15);
+      }, 30, 'abertura do seletor de mídia');
       const selecionadosAntes = selecionadosNoModal(modal);
       const imgsAntes = modal.querySelectorAll('img').length;
       const inputModal = entradaNoContainer(modal)[0];
@@ -221,12 +239,12 @@ async function operar(url, acao, produto, arquivos) {
           return selecionadosNoModal(modal) >= selecionadosAntes + listaBase64.length;
         }
         return Date.now() - inicioUpload >= 1200 && modal.querySelectorAll('img').length >= imgsAntes + listaBase64.length;
-      }, 90);
+      }, 120, 'upload no seletor de mídia');
       const concluido = botaoConcluido(modal);
       if (!concluido) throw Error('Botão Concluído não encontrado no seletor de mídia.');
       clicar(concluido);
-      await esperar(() => !modalAtivo(), 30);
-      await esperar(() => fotos().length === esperadoTotal && fotos().every(img => img.naturalWidth > 0), 90);
+      await esperar(() => !modalAtivo(), 60, 'fechamento do seletor de mídia');
+      await esperar(() => fotos().length === esperadoTotal && fotos().every(img => img.naturalWidth > 0), 120, 'carregamento das fotos na galeria');
     };
 
     if (!mesmaFicha() || midiaExistente() || !vazio()) throw Error('A ficha ou a galeria mudou antes do envio.');
@@ -242,7 +260,7 @@ async function operar(url, acao, produto, arquivos) {
     if (salvar.length > 1 || !mesmaFicha()) throw Error('Confira a gravação na aba aberta.');
     if (salvar.length === 1) {
       clicar(salvar[0]);
-      await esperar(() => !salvar[0].isConnected || !salvar[0].getClientRects().length || salvar[0].disabled, 30);
+      await esperar(() => !salvar[0].isConnected || !salvar[0].getClientRects().length || salvar[0].disabled, 60, 'Salvar');
     }
     return { enviado: true };
   } catch (error) {
@@ -272,31 +290,194 @@ async function operar(url, acao, produto, arquivos) {
   }
 }
 
+// Sonda somente leitura no GraphQL interno/Admin usando cookies da sessão já logada.
+async function sondarGraphQL(skuTeste, incluirIntrospeccao = true) {
+  const endpoints = [
+    '/store/syma-n1/admin/internal/web/graphql/core',
+    '/store/syma-n1/admin/api/2025-01/graphql.json'
+  ];
+  const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+  const headers = { 'Content-Type': 'application/json' };
+  if (csrf) headers['X-CSRF-Token'] = csrf;
+
+  const executarGql = async (endpoint, query, variables = {}) => {
+    const resp = await fetch(endpoint, {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify({ query, variables })
+    });
+    const texto = await resp.text();
+    let json = null;
+    try { json = JSON.parse(texto); } catch {}
+    return { status: resp.status, ok: resp.ok, json, texto: texto.slice(0, 200) };
+  };
+
+  const qComCount = 'query($q: String!) { products(first: 2, query: $q) { edges { node { id title mediaCount { count } } } } }';
+  const qComMedia = 'query($q: String!) { products(first: 2, query: $q) { edges { node { id title media(first: 10) { edges { node { id } } } } } } }';
+  const detalhesErro = [];
+
+  for (const endpoint of endpoints) {
+    const t0 = Date.now();
+    try {
+      let r = await executarGql(endpoint, qComCount, { q: 'sku:' + skuTeste });
+      if (r.ok && r.json?.errors?.length && !r.json?.data?.products) {
+        r = await executarGql(endpoint, qComMedia, { q: 'sku:' + skuTeste });
+      }
+      if (!r.ok || r.json?.errors?.length || !r.json?.data?.products) {
+        detalhesErro.push(`${endpoint}: HTTP ${r.status} ${r.json?.errors?.[0]?.message || r.texto}`);
+        continue;
+      }
+      const produtos = (r.json.data.products.edges || []).map(({ node }) => ({
+        id: node.id,
+        title: node.title,
+        mediaCount: typeof node.mediaCount?.count === 'number'
+          ? node.mediaCount.count
+          : (node.media?.edges?.length || 0)
+      }));
+      let temStagedUploads = null;
+      let temProductCreateMedia = null;
+      if (incluirIntrospeccao) {
+        const intro = await executarGql(endpoint, 'query { __type(name: "Mutation") { fields { name } } }');
+        const nomes = (intro.json?.data?.__type?.fields || []).map(f => f.name);
+        if (nomes.length) {
+          temStagedUploads = nomes.includes('stagedUploadsCreate');
+          temProductCreateMedia = nomes.includes('productCreateMedia');
+        }
+      }
+      return {
+        ok: true,
+        endpoint,
+        ms: Date.now() - t0,
+        produtos,
+        temStagedUploads,
+        temProductCreateMedia,
+        detalhesErro
+      };
+    } catch (err) {
+      detalhesErro.push(`${endpoint}: ${err.message}`);
+    }
+  }
+  return { ok: false, detalhesErro };
+}
+
 async function navegar(tabId, url) {
   await chrome.tabs.update(tabId, { url });
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < 400; i++) {
     const tab = await chrome.tabs.get(tabId);
     if (tab.status === 'complete' && tab.url === url) return;
     await new Promise(resolve => setTimeout(resolve, 300));
   }
-  throw Error('Confira a aba de produtos e o login da loja.');
+  throw Error('Timeout aguardando carregamento da página (120s). Confira a aba e o login da loja.');
+}
+
+let workerTabId = null;
+let workerWindowId = null;
+let abaEhDoUsuario = false;
+let graphqlDisponivel = null;
+
+async function obterAbaTrabalho() {
+  if (workerTabId !== null) {
+    try {
+      await chrome.tabs.get(workerTabId);
+      return workerTabId;
+    } catch {
+      workerTabId = null;
+      workerWindowId = null;
+      abaEhDoUsuario = false;
+    }
+  }
+  const abasLoja = await chrome.tabs.query({ url: 'https://admin.shopify.com/store/syma-n1/*' });
+  if (abasLoja.length) {
+    const escolhida = abasLoja.find(t => t.active) || abasLoja[0];
+    workerTabId = escolhida.id;
+    workerWindowId = null;
+    abaEhDoUsuario = true;
+    return workerTabId;
+  }
+  const win = await chrome.windows.create({ url: loja, focused: false, width: 900, height: 700 });
+  workerWindowId = win.id;
+  workerTabId = win.tabs[0].id;
+  abaEhDoUsuario = false;
+  return workerTabId;
+}
+
+async function tentarConsultaRapida(tabId, sku) {
+  if (graphqlDisponivel === false) return null;
+  let tab = await chrome.tabs.get(tabId);
+  if (!/^https:\/\/admin\.shopify\.com\/store\/syma-n1\//.test(tab.url || '')) {
+    await navegar(tabId, loja);
+  }
+  const [{ result }] = await chrome.scripting.executeScript({
+    target: { tabId }, func: sondarGraphQL, args: [sku, false]
+  });
+  if (!result || !result.ok) {
+    graphqlDisponivel = false;
+    return null;
+  }
+  graphqlDisponivel = true;
+  return result;
 }
 
 async function processar(tabId, row, publicar) {
-  const executar = async (url, acao, arquivos = []) => {
+  const executar = async (url, acao, arquivos = [], opcoes = {}) => {
     const [{ result }] = await chrome.scripting.executeScript({
-      target: { tabId }, func: operar, args: [url, acao, row, arquivos]
+      target: { tabId }, func: operar, args: [url, acao, row, arquivos, opcoes]
     });
     if (!result || result.erro) throw Error(result?.erro || 'Confira a aba da loja.');
     return result;
   };
-  const busca = loja + '?query=' + encodeURIComponent('sku:' + row.sku);
-  await navegar(tabId, busca);
-  const { link } = await executar(busca, 'buscar');
-  await navegar(tabId, link);
-  if (!publicar) return (await executar(link, 'reconhecer')).status;
-  const consulta = await executar(link, 'consultar');
-  if (!consulta.livre) return consulta.status;
+
+  let link = null;
+  const rapido = await tentarConsultaRapida(tabId, row.sku);
+  if (rapido && rapido.produtos.length > 1) {
+    throw Error('Mais de um produto encontrado.');
+  }
+  if (rapido && rapido.produtos.length === 1) {
+    const prod = rapido.produtos[0];
+    const idMatch = String(prod.id).match(/(\d+)$/);
+    if (idMatch) {
+      link = loja + '/' + idMatch[1];
+      localStorage.setItem('link:' + row.sku, link);
+      if (!publicar) {
+        return 'SKU localizado (rápido)' + (prod.mediaCount > 0 ? ' · já possui mídia (' + prod.mediaCount + ')' : ' · sem mídia');
+      }
+      if (prod.mediaCount > 0) return 'Já possui mídia · pulado';
+    }
+  }
+
+  let usouCache = false;
+  if (!link) {
+    const emCache = localStorage.getItem('link:' + row.sku);
+    if (emCache && /^https:\/\/admin\.shopify\.com\/store\/syma-n1\/products\/\d+$/.test(emCache)) {
+      link = emCache;
+      usouCache = true;
+    }
+  }
+
+  if (link) {
+    await navegar(tabId, link);
+    const acaoInicial = publicar ? 'consultar' : 'reconhecer';
+    const res = await executar(link, acaoInicial, [], { validarSku: usouCache });
+    if (res.cacheInvalido) {
+      localStorage.removeItem('link:' + row.sku);
+      link = null;
+    } else if (!publicar || !res.livre) {
+      return res.status;
+    }
+  }
+
+  if (!link) {
+    const busca = loja + '?query=' + encodeURIComponent('sku:' + row.sku);
+    await navegar(tabId, busca);
+    ({ link } = await executar(busca, 'buscar'));
+    localStorage.setItem('link:' + row.sku, link);
+    await navegar(tabId, link);
+    if (!publicar) return (await executar(link, 'reconhecer')).status;
+    const consulta = await executar(link, 'consultar');
+    if (!consulta.livre) return consulta.status;
+  }
+
   const arquivos = [];
   for (const foto of row.photos) {
     const resposta = await fetch(chrome.runtime.getURL(foto.src));
@@ -313,8 +494,6 @@ async function processar(tabId, row, publicar) {
   }
   const envio = await executar(link, 'enviar', arquivos);
   if (!envio.enviado) return envio.status;
-  await chrome.tabs.update(tabId, { url: 'about:blank' });
-  await navegar(tabId, link);
   return (await executar(link, 'verificar')).status;
 }
 
@@ -324,12 +503,27 @@ const marcar = document.createElement('button');
 marcar.textContent = 'Selecionar visíveis';
 const consultar = document.createElement('button');
 const enviar = document.createElement('button');
-for (const button of [marcar, consultar, enviar]) {
+const testarGql = document.createElement('button');
+testarGql.textContent = 'Testar modo rápido (GraphQL)';
+for (const button of [marcar, consultar, enviar, testarGql]) {
   button.style.cssText = 'cursor:pointer;padding:12px;margin:4px';
   nav.append(button);
 }
 consultar.textContent = 'Localizar por SKU';
 enviar.textContent = 'Enviar selecionados';
+const labelContinuar = document.createElement('label');
+labelContinuar.style.cssText = 'display:inline-flex;align-items:center;gap:6px;margin:4px 8px;cursor:pointer';
+const continuarErro = document.createElement('input');
+continuarErro.type = 'checkbox';
+continuarErro.checked = true;
+continuarErro.style.width = 'auto';
+labelContinuar.append(continuarErro, 'Continuar fila se um SKU falhar');
+nav.append(labelContinuar);
+
+const diag = document.createElement('pre');
+diag.style.cssText = 'margin:8px 4px;padding:8px;background:#f5f5f5;border:1px solid #ddd;font-size:12px;white-space:pre-wrap;display:none';
+nav.after(diag);
+
 const controles = cards.map((card, index) => {
   const selecionar = document.createElement('input');
   selecionar.type = 'checkbox';
@@ -343,21 +537,6 @@ const controles = cards.map((card, index) => {
   return { card, selecionar, estado, row: rows[index] };
 });
 
-let workerTabId = null;
-async function obterAbaTrabalho() {
-  if (workerTabId !== null) {
-    try {
-      await chrome.tabs.get(workerTabId);
-      return workerTabId;
-    } catch {
-      workerTabId = null;
-    }
-  }
-  const tab = await chrome.tabs.create({ active: false, url: 'about:blank' });
-  workerTabId = tab.id;
-  return workerTabId;
-}
-
 async function iniciar(publicar) {
   const fila = controles.filter(item => item.selecionar.checked);
   if (!fila.length) return alert('Marque os produtos que deseja processar.');
@@ -366,7 +545,7 @@ async function iniciar(publicar) {
   if (publicar && !confirm('Enviar fotos para a loja syma-n1? SKUs: ' + fila.map(i => i.row.sku).join(', ') + avisoOcultos)) return;
   await navigator.locks.request('galerias-shopify', { ifAvailable: true }, async lock => {
     if (!lock) return alert('Outra fila está em execução.');
-    consultar.disabled = enviar.disabled = true;
+    consultar.disabled = enviar.disabled = testarGql.disabled = true;
     let houveErro = false;
     try {
       const tabId = await obterAbaTrabalho();
@@ -378,20 +557,64 @@ async function iniciar(publicar) {
           if (publicar) item.selecionar.checked = false;
         } catch (error) {
           houveErro = true;
-          item.estado.textContent = (publicar ? 'Fila pausada · ' : 'Não confirmado · ') + error.message;
+          const prefixo = (publicar && !continuarErro.checked) ? 'Fila pausada · ' : 'Erro · ';
+          item.estado.textContent = prefixo + error.message;
           localStorage.setItem('sku:' + item.row.sku, item.estado.textContent);
-          if (publicar) break;
+          if (publicar && !continuarErro.checked) break;
         }
       }
     } finally {
-      if (!houveErro && workerTabId !== null) {
-        try { await chrome.tabs.remove(workerTabId); } catch {}
+      if (!houveErro && !abaEhDoUsuario && workerTabId !== null) {
+        try {
+          if (workerWindowId !== null) await chrome.windows.remove(workerWindowId);
+          else await chrome.tabs.remove(workerTabId);
+        } catch {}
         workerTabId = null;
+        workerWindowId = null;
       }
-      consultar.disabled = enviar.disabled = false;
+      consultar.disabled = enviar.disabled = testarGql.disabled = false;
     }
   });
 }
+
+testarGql.onclick = async () => {
+  const marcado = controles.find(item => item.selecionar.checked) ||
+    controles.find(item => item.row.sku === '58438') ||
+    controles[0];
+  if (!marcado) return;
+  diag.style.display = 'block';
+  diag.textContent = 'Testando sonda GraphQL (somente leitura) para SKU ' + marcado.row.sku + '…';
+  testarGql.disabled = true;
+  try {
+    const tabId = await obterAbaTrabalho();
+    const tab = await chrome.tabs.get(tabId);
+    if (!/^https:\/\/admin\.shopify\.com\/store\/syma-n1\//.test(tab.url || '')) {
+      await navegar(tabId, loja);
+    }
+    const [{ result }] = await chrome.scripting.executeScript({
+      target: { tabId }, func: sondarGraphQL, args: [marcado.row.sku, true]
+    });
+    if (result?.ok) {
+      graphqlDisponivel = true;
+      diag.textContent = JSON.stringify({
+        skuTestado: marcado.row.sku,
+        endpoint: result.endpoint,
+        tempoMs: result.ms,
+        produtos: result.produtos,
+        stagedUploadsCreateNoSchema: result.temStagedUploads,
+        productCreateMediaNoSchema: result.temProductCreateMedia
+      }, null, 2);
+    } else {
+      graphqlDisponivel = false;
+      diag.textContent = 'GraphQL indisponível (fallback para Fase 1 ativo):\n' +
+        (result?.detalhesErro || ['Sem resposta']).join('\n');
+    }
+  } catch (err) {
+    diag.textContent = 'Erro ao rodar sonda: ' + err.message;
+  } finally {
+    testarGql.disabled = false;
+  }
+};
 marcar.onclick = () => {
   const visiveis = controles.filter((item, i) => !item.selecionar.disabled && cards[i].style.display !== 'none');
   const selecionar = visiveis.some(item => !item.selecionar.checked);

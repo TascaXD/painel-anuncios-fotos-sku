@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Galerias por SKU",
   "version": "0.1.0",
-  "permissions": ["scripting"],
+  "permissions": ["scripting", "tabs"],
   "host_permissions": ["https://admin.shopify.com/*"],
   "action": { "default_title": "Revisar galerias do lote" },
   "background": { "service_worker": "abrir.js" }
