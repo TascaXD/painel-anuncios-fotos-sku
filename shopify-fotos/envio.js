@@ -35,6 +35,15 @@ async function operar(url, acao, produto, arquivos) {
         inputs.some(c => valor(c) === produto.barcode) &&
         inputs.some(c => valor(c).toUpperCase() === produto.title.trim().toUpperCase());
     };
+    if (acao === 'reconhecer') {
+      await esperar(() => campos().some(c => valor(c) === produto.sku) ||
+        document.querySelector('main')?.innerText.split(/\s+/).includes(produto.sku));
+      if (identidade()) return { status: 'Produto conferido · SKU, título e código de barras' };
+      const titulo = campos().some(c => valor(c).toUpperCase() === produto.title.trim().toUpperCase());
+      const ean = campos().some(c => valor(c) === produto.barcode);
+      return { status: 'SKU localizado · revisar cadastro · título ' + (titulo ? 'OK' : 'não confirmado') +
+        ' · EAN ' + (ean ? 'OK' : 'não confirmado') };
+    }
     await esperar(() => campos().some(c => valor(c) === produto.sku));
     if (!identidade()) throw Error('Revisar SKU, variante, título e código de barras.');
     const fotos = () => [...document.querySelectorAll('main img')].filter(img =>
@@ -106,8 +115,9 @@ async function processar(tabId, row, publicar) {
   await navegar(tabId, busca);
   const { link } = await executar(busca, 'buscar');
   await navegar(tabId, link);
+  if (!publicar) return (await executar(link, 'reconhecer')).status;
   const consulta = await executar(link, 'consultar');
-  if (!publicar || !consulta.livre) return consulta.status;
+  if (!consulta.livre) return consulta.status;
   const arquivos = [];
   for (const foto of row.photos) {
     const resposta = await fetch(chrome.runtime.getURL(foto.src));
@@ -170,9 +180,9 @@ async function iniciar(publicar) {
           localStorage.setItem(item.row.sku, item.estado.textContent);
           if (publicar) item.selecionar.checked = false;
         } catch (error) {
-          item.estado.textContent = 'Fila pausada · ' + error.message;
+          item.estado.textContent = (publicar ? 'Fila pausada · ' : 'Não confirmado · ') + error.message;
           localStorage.setItem(item.row.sku, item.estado.textContent);
-          break;
+          if (publicar) break;
         }
       }
     } finally {
