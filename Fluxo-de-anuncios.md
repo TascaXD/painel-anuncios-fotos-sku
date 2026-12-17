@@ -9,6 +9,7 @@ O pedido do painel aponta para um arquivo `pedido.json` dentro de `Lotes de anú
 - **Compare produtos da mesma família:** Antes de fechar o título e a descrição, verifique outras variantes da mesma linha (cor, capacidade, frequência, voltagem 115V/127V/220V/Bivolt, layout US vs. ABNT2, tamanho/medida) para garantir a **variante exata** correspondente ao Part Number/EAN.
 - **Exclusão rigorosa:** Nunca cite, copie ou mencione a loja **Syma** (nem textos, marcas d'água, códigos internos de loja ou "vendido por..."). Exclua também o site, o catálogo e snippets da Syma das fontes de pesquisa.
 - **Tolerância zero a invenções:** Omita qualquer especificação, compatibilidade ou item incluso que não esteja respaldado pelas fontes consultadas. **Nunca inclua informações de garantia** (nem do fabricante, nem da loja).
+- **Variante e dados internos:** Confira referência completa e EAN/UPC antes de copiar uma medida, versão, tensão ou item incluso de um modelo parecido. Registre divergências do cadastro apenas em `OBS`. Antes de reescrever textos sinalizados por uma auditoria, compare o campo completo com o alerta e verifique se a própria auditoria enviou uma amostra vazia ou truncada.
 
 ---
 
@@ -70,6 +71,7 @@ OBS
 - **Regras automáticas do validador e compatibilidade:**
   - São permitidas apenas as tags HTML `p`, `strong`, `h2`, `ul`, `li` e `br` nos campos de descrição/especificações (HTML no `TÍTULO`, tags como `<script>`, `<a>`, `<img>`, `<iframe>`, atributos `on*`/`href`/`src`/`style`, `javascript:` e URLs nos campos copiáveis são bloqueados).
   - Menções a `Syma` ou `garantia`/`garantias` (mesmo com caracteres Unicode invisíveis) nos 4 campos copiáveis são bloqueadas.
+  - Observações internas como `conforme cadastro`, `cadastrado comercialmente como` e `cadastrado também como` ficam em `OBS`. Nos campos copiáveis, bloqueiam a cópia.
   - A sincronização exata de `<strong>[Título Exato]</strong>` e `<h2>[Título Exato]</h2>` gera **aviso não bloqueante** no validador e na UI.
   - O validador e o painel aceitam tanto o padrão atual (`OBS` + `Conferência do Antigravity:`) quanto lotes legados (`OBS DO GEMINI` + `Conferência do Codex:` ou `Conferência:`).
 
@@ -139,7 +141,7 @@ ESPECIFICAÇÕES TÉCNICAS
 <p><strong>Especificações técnicas:</strong></p>
 <ul>
   <li><strong>Marca:</strong> PCYES</li>
-  <li><strong>Linha / Modelo:</strong> Z-Max Z49C Black Vulcan — PMGZ49C240BV (cadastrado também como PMGZ49C24)</li>
+  <li><strong>Linha / Modelo:</strong> Z-Max Z49C Black Vulcan — PMGZ49C240BV</li>
   <li><strong>Tela e resolução:</strong> 49" curvo (1500R), painel VA, DQHD 5120 x 1440 pixels</li>
   <li><strong>Desempenho e imagem:</strong> Taxa de atualização de 240 Hz, tempo de resposta de 1 ms, brilho 300 cd/m², contraste 3000:1, ângulo de visão 178°/178°, 100% sRGB, 85% NTSC, HDR, AMD FreeSync</li>
   <li><strong>Recursos visuais e áudio:</strong> Flicker Free, Low Blue Light, 2x alto-falantes integrados de 3 W</li>

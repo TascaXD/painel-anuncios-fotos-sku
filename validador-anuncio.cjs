@@ -6,7 +6,8 @@ const EXPECTED_MARKERS = ['TÍTULO', 'DESCRIÇÃO RESUMIDA', 'DESCRIÇÃO LONGA'
 const OBS_MARKERS = ['OBS', 'OBS DO GEMINI'];
 const FORBIDDEN_PATTERNS = [
   { name: 'Syma', regex: /\bsyma\b/i },
-  { name: 'garantia', regex: /\bgarantias?\b/i }
+  { name: 'garantia', regex: /\bgarantias?\b/i },
+  { name: 'observação interna de cadastro', regex: /\b(?:conforme\s+(?:o\s+)?cadastro|cadastrad[oa]s?\s+(?:tamb[eé]m\s+)?(?:comercialmente\s+)?como)\b/i }
 ];
 const PLACEHOLDER_REGEX = /aguardando confirma[çc][ãa]o/i;
 const ALLOWED_HTML_TAGS = new Set(['p', 'strong', 'h2', 'ul', 'li', 'br']);
@@ -144,8 +145,9 @@ function validarAnuncio(ad) {
     });
 
     normalizedValues.forEach((normalized, idx) => {
+      const visible = normalized.replace(/<\/?[a-z][^>]*>/gi, ' ').replace(/&nbsp;/gi, ' ');
       for (const rule of FORBIDDEN_PATTERNS) {
-        if (rule.regex.test(normalized)) {
+        if (rule.regex.test(normalized) || rule.regex.test(visible)) {
           errors.push(`Menção proibida a "${rule.name}" no campo ${fieldNames[idx]}.`);
         }
       }
