@@ -7,6 +7,70 @@ import { capacityAssessment, productReference } from "./extensao/matching.js";
 import { readLimitedBytes } from "./extensao/response-limits.js";
 import { documentedPhotoOriginal, identify, imageIdentity, loadGallery, validateGallery } from "./extensao/sources.js";
 import { replaceBlackBackdrop } from "./extensao/photos.js";
+import { galleryQualityReview, photoBackdropStatus, photoResolution, photoSimilarity } from "./extensao/gallery-quality.js";
+import { auditedSourceConflict, isAuditedWrongPhoto, packageContentWarning } from "./extensao/photo-audit.js";
+import { lookupPublicSku as lookupExactPublicSku } from "./extensao/syma-catalog.js";
+
+test("a ficha pública pelo endereço antigo é usada só após conferir o SKU exato", async (t) => {
+  const response = sku => Response.json({ title: "Mouse 910-007502", handle: "titulo-antigo",
+    variants: [{ id: 1, sku }] });
+  let sku = "57877";
+  t.mock.method(globalThis, "fetch", async (url) => new URL(url).pathname.endsWith("/titulo-antigo.js")
+    ? response(sku) : new Response(null, { status: 403 }));
+  assert.equal((await lookupExactPublicSku("57877", undefined, "titulo-antigo")).title, "Mouse 910-007502");
+  sku = "578770";
+  await assert.rejects(lookupExactPublicSku("57877", undefined, "titulo-antigo"), /HTTP 403/);
+});
+
+test("limites de resolução e galerias grandes exigem conferência", () => {
+  assert.match(photoResolution(399, 320), /resolução mínima/);
+  assert.match(photoResolution(400, 320), /upscale alto/);
+  assert.match(photoResolution(400, 599), /upscale alto/);
+  assert.equal(photoResolution(400, 600), "");
+  assert.match(galleryQualityReview(["x"], [{ url: "x", width: 490, height: 380 }]), /única foto/);
+  assert.match(galleryQualityReview(["x", "y"], [{ url: "x", width: 520, height: 480 }]), /upscale alto/);
+  assert.equal(galleryQualityReview(["x"], [{ url: "x", width: 600, height: 599 }]), "");
+  assert.equal(galleryQualityReview(Array.from({ length: 8 }, (_, i) => i), []), "");
+  assert.match(galleryQualityReview(Array.from({ length: 9 }, (_, i) => i), []), /mistura de modelos/);
+});
+
+test("fundo escuro não convertido fica fora do padrão para qualquer SKU", () => {
+  for (const auditSku of ["58390", "12345"]) {
+    assert.equal(photoBackdropStatus({ auditSku, whiteBackdrop: false, convertible: false }), "Fundo fora do padrão");
+    assert.equal(photoBackdropStatus({ auditSku, whiteBackdrop: false, convertible: true }), "");
+  }
+});
+
+test("assinaturas detectam reflexão e rotação e distinguem o outro ângulo", () => {
+  const make = (position) => {
+    const pixels = new Uint8ClampedArray(80 * 80 * 4).fill(255);
+    for (let y = 8; y < 64; y++) for (let x = 8; x < 72; x++) {
+      if (x > 28 && y < 33) continue;
+      const [targetX, targetY] = position(x, y);
+      pixels.set(y > 50 ? [120, 10, 20, 255] : [20, 35, 130, 255], (targetX + targetY * 80) * 4);
+    }
+    return { pixels, ratio: 1.15, hasContrast: true };
+  };
+  const original = make((x, y) => [x, y]);
+  assert.match(photoSimilarity(original, make((x, y) => [79 - x, y])), /espelhada/);
+  assert.match(photoSimilarity(original, make((x, y) => [79 - x, 79 - y])), /180°/);
+  assert.equal(photoSimilarity(original, make((x, y) => [x, 79 - y])), "");
+});
+
+test("a auditoria distingue edição, chassi e divergência explícita no conteúdo da caixa", () => {
+  const mouse = { sku: "57877", title: "Logitech MX Master 3S Bluetooth Grafite 910-007502" };
+  assert.equal(auditedSourceConflict(mouse, { title: mouse.title, descriptions: ["Não inclui cabo USB."] }), "");
+  assert.match(auditedSourceConflict(mouse, { title: mouse.title, descriptions: ["Conteúdo da caixa: mouse e cabo USB-C."] }), /Logi Bolt/);
+  assert.match(auditedSourceConflict(mouse, { title: mouse.title, explicitCodes: ["910-006561"] }), /910-007502/);
+  const caseItem = { sku: "58484", title: "Round5 Stinger Preto R5-STINGER-B-2302" };
+  assert.equal(auditedSourceConflict(caseItem, { title: caseItem.title, descriptions: ["4 slots PCI"] }), "");
+  assert.match(auditedSourceConflict(caseItem, { title: caseItem.title, descriptions: ["7 slots PCI"] }), /Micro-ATX/);
+  const cdn = "https://cdn.shopify.com/s/files/1/0719/1845/2902/files/";
+  assert.equal(isAuditedWrongPhoto("58484", cdn + "58484_06.jpg"), false);
+  assert.equal(isAuditedWrongPhoto("58484", cdn + "58484_13.jpg?v=1"), true);
+  assert.equal(packageContentWarning("Não inclui cabo USB-C.", "Compatível com cabo USB-C."), "");
+  assert.match(packageContentWarning("Não inclui cabo USB-C.", "Conteúdo da caixa: mouse e cabo USB-C."), /cabo USB/);
+});
 
 test("58533 associa as cópias documentadas ao mesmo ângulo, sem confundir vistas distintas", () => {
   const front = documentedPhotoOriginal("https://www.oderco.com.br/media/catalog/product/cache/74c1057f7991b4edb2bc7bdaa94de933/3/4/340615-17737360561791010.png");

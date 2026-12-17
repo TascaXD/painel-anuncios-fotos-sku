@@ -1,9 +1,33 @@
 import { documentedPhotoOriginal, imageIdentity } from "./sources.js";
-import { productBounds, replaceBlackBackdrop, whitePhotoSample } from "./photos.js";
+import { minimumPhotoSize, productBounds, replaceBlackBackdrop, whitePhotoSample } from "./photos.js";
 import { loadPhotoBitmap } from "./image-loader.js";
+import { auditedPhotoDuplicate, keepAuditedSimilarViews } from "./photo-audit.js";
 
-export const minimumPhotoSize = 150;
-export const photoDeduplicationVersion = 5;
+export { minimumPhotoSize };
+export const photoDeduplicationVersion = 6;
+const extensiveGalleryWarning = "Galeria extensa (> 8 fotos): confira se não há mistura de modelos/variantes.";
+
+export function photoResolution(width, height) {
+  const side = Math.max(width, height);
+  if (side < minimumPhotoSize) return "Abaixo da resolução mínima";
+  if (side < 600) return "Baixa resolução (upscale alto). Confira a nitidez.";
+  return "";
+}
+
+export function galleryQualityReview(photos, diagnostics) {
+  if (photos.length > 8) return extensiveGalleryWarning;
+  const visible = new Set(photos);
+  const low = diagnostics.filter(photo => visible.has(photo.url) && photo.width && photo.height &&
+    Math.max(photo.width, photo.height) < 600);
+  if (photos.length === 1 && low.length && Math.max(low[0].width, low[0].height) < 500) {
+    return "Galeria com uma única foto de baixa resolução. Confira a nitidez.";
+  }
+  return low.length ? "Fotos com baixa resolução (upscale alto). Confira a nitidez antes de baixar." : "";
+}
+
+export function photoBackdropStatus(photo) {
+  return photo.whiteBackdrop || photo.convertible ? "" : "Fundo fora do padrão";
+}
 
 export function galleryConfidence(gallery, { hasCatalogPhotos = false, barcode = "" } = {}) {
   if (gallery?.fromShopifyCatalog || (!gallery?.photos?.length && hasCatalogPhotos)) {
@@ -85,32 +109,41 @@ async function photoFingerprint(url, signal) {
   const { bitmap, bytes, format } = await loadPhotoBitmap(url, { signal });
   try {
     const { width, height } = bitmap;
+    const { data: backdrop, size, whiteBackdrop, blackBackdrop } = whitePhotoSample(bitmap);
+    const convertible = !whiteBackdrop && blackBackdrop && replaceBlackBackdrop({ data: backdrop, width: size, height: size });
+    const backdropStatus = photoBackdropStatus({ whiteBackdrop, convertible });
     const aligned = alignedProduct(bitmap);
     // Keep memory bounded for exceptionally large images.
     if (width * height > 16_000_000) {
-      return { width, height, aligned, format, exact: "file:" + await sha256(bytes) };
+      return { width, height, aligned, format, backdropStatus, exact: "file:" + await sha256(bytes) };
     }
     const context = new OffscreenCanvas(width, height).getContext("2d", { willReadFrequently: true });
     context.drawImage(bitmap, 0, 0);
     const { data } = context.getImageData(0, 0, width, height);
-    return { width, height, aligned, format, exact: width + "x" + height + ":" + await sha256(data) };
+    return { width, height, aligned, format, backdropStatus, exact: width + "x" + height + ":" + await sha256(data) };
   } finally {
     bitmap.close();
   }
 }
 
-function sameAlignedPhoto(first, second) {
-  if (!first || !second || Math.max(first.ratio / second.ratio, second.ratio / first.ratio) > 1.045) return false;
+function sameAlignedPhoto(first, second, comparison = "normal") {
+  if (!first || !second || Math.max(first.ratio / second.ratio, second.ratio / first.ratio) >
+      (comparison === "similar" ? 1.07 : 1.045)) return false;
   if (first.hasContrast !== second.hasContrast) return false;
   const area = 76 * 76;
-  const maximumDifference = (first.hasContrast ? 14 : 3) * area * 3;
-  const maximumChanged = (first.hasContrast ? .18 : .06) * area;
+  const transform = comparison === "mirror" || comparison === "rotation";
+  const maximumDifference = (transform ? 4 : comparison === "similar" && first.hasContrast ? 17 :
+    first.hasContrast ? 14 : 3) * area * 3;
+  const maximumChanged = (transform ? .055 : comparison === "similar" && first.hasContrast ? .23 :
+    first.hasContrast ? .18 : .06) * area;
   for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
     let difference = 0, changed = 0, signal = 0;
     for (let y = 2; y < 78 && difference <= maximumDifference && changed <= maximumChanged; y++) {
       for (let x = 2; x < 78; x++) {
         const red = (y * 80 + x) * 4;
-        const other = ((y + dy) * 80 + x + dx) * 4;
+        const otherX = transform ? 79 - x - dx : x + dx;
+        const otherY = comparison === "rotation" ? 79 - y - dy : y + dy;
+        const other = (otherY * 80 + otherX) * 4;
         const dr = Math.abs(first.pixels[red] - second.pixels[other]);
         const dg = Math.abs(first.pixels[red + 1] - second.pixels[other + 1]);
         const db = Math.abs(first.pixels[red + 2] - second.pixels[other + 2]);
@@ -126,6 +159,14 @@ function sameAlignedPhoto(first, second) {
       (first.hasContrast || difference <= signal * .13)) return true;
   }
   return false;
+}
+
+export function photoSimilarity(first, second) {
+  if (!first || !second) return "";
+  if (sameAlignedPhoto(first, second, "mirror")) return "Possível cópia espelhada. Confira a orientação.";
+  if (sameAlignedPhoto(first, second, "rotation")) return "Possível cópia girada 180°. Confira a orientação.";
+  if (sameAlignedPhoto(first, second, "similar")) return "Vista semelhante a outra foto. Confira se acrescenta algum detalhe.";
+  return "";
 }
 
 function sameMousepadTopView(first, second) {
@@ -160,7 +201,7 @@ function samePhotoVersion(first, second, allowMousepadTopView) {
     (allowMousepadTopView && sameMousepadTopView(first.aligned, second.aligned));
 }
 
-function finishDeduplication(gallery, photos, duplicates) {
+function finishDeduplication(gallery, photos, duplicates, similarities = new Map()) {
   const selected = new Set(photos);
   const diagnostics = new Map((gallery.photoDiagnostics || []).map(photo => [photo.url, photo]));
   if (diagnostics.size) {
@@ -171,7 +212,9 @@ function finishDeduplication(gallery, photos, duplicates) {
       diagnostics.set(url, { ...photo, status });
     }
   }
-  return { ...gallery, photos, photoDiagnostics: [...diagnostics.values()],
+  const photoDiagnostics = [...diagnostics.values()];
+  return { ...gallery, photos, photoDiagnostics, photoSimilarity: Object.fromEntries(similarities),
+    qualityReview: galleryQualityReview(photos, photoDiagnostics),
     duplicatePhotos: Object.fromEntries(duplicates), photoDeduplicationVersion };
 }
 
@@ -179,7 +222,6 @@ export async function deduplicateGallery(gallery, signal) {
   const urls = [...new Set(gallery.photos)];
   const documentedOriginals = new Map(gallery.identityConflict ? [] :
     urls.map(url => [url, documentedPhotoOriginal(url)]).filter(([, original]) => original));
-  if (urls.length < 2 && !documentedOriginals.size) return finishDeduplication(gallery, urls, new Map());
   const fingerprints = new Map();
   const fingerprintFor = (url) => {
     if (!fingerprints.has(url)) fingerprints.set(url, photoFingerprint(url, signal).catch(() => null));
@@ -192,7 +234,9 @@ export async function deduplicateGallery(gallery, signal) {
     const resolved = await Promise.all(batch.map(async (input, index) => {
       const original = documentedOriginals.get(input);
       const fingerprint = original && await fingerprintFor(original);
-      if (fingerprint) return { input, url: original, index: offset + index, fingerprint };
+      if (fingerprint && !fingerprint.backdropStatus && Math.max(fingerprint.width, fingerprint.height) >= minimumPhotoSize) {
+        return { input, url: original, index: offset + index, fingerprint };
+      }
       signal?.throwIfAborted();
       return { input, url: input, index: offset + index, fingerprint: await fingerprintFor(input) };
     }));
@@ -204,27 +248,53 @@ export async function deduplicateGallery(gallery, signal) {
   const identity = [gallery.title, gallery.model].join(" ");
   const allowMousepadTopView = !gallery.identityConflict && (gallery.referenceConfirmed || gallery.exactBarcode) &&
     /\bfortrek\b/i.test(identity) && /\bmpg10[12]\b/i.test(identity) && /\bpret[oa]\b/i.test(identity);
+  const rejection = ({ fingerprint }) => fingerprint && (Math.max(fingerprint.width, fingerprint.height) < minimumPhotoSize
+    ? "Abaixo da resolução mínima" : fingerprint.backdropStatus);
+  const measured = new Map(images.filter(image => image.fingerprint && !rejection(image)).map(image => [image.input, image]));
+  const reviewedCopies = new Map();
+  for (const image of images) {
+    const preferred = measured.get(auditedPhotoDuplicate(gallery.auditSku, image.input, urls));
+    if (!preferred) continue;
+    preferred.index = Math.min(preferred.index, image.index);
+    reviewedCopies.set(image.input, preferred.input);
+  }
   images.sort((a, b) => area(b) - area(a) || isPng(b) - isPng(a) || a.index - b.index);
   const groups = [];
   const duplicates = new Map();
+  const similarities = new Map();
   for (const image of images) {
+    if (reviewedCopies.has(image.input)) continue;
+    if (rejection(image)) continue;
     const original = documentedOriginals.get(image.input);
     const group = groups.find((entry) => entry.url === image.url ||
       (original && entry.fingerprint && documentedOriginals.get(entry.input) === original) ||
-      samePhotoVersion(entry.fingerprint, image.fingerprint, allowMousepadTopView));
+      (!keepAuditedSimilarViews(gallery.auditSku, entry.input, image.input) &&
+        samePhotoVersion(entry.fingerprint, image.fingerprint, allowMousepadTopView)));
     if (group) {
       group.index = Math.min(group.index, image.index);
       if (image.input !== group.url) duplicates.set(image.input, group.url);
     } else {
+      for (const entry of groups) {
+        const message = photoSimilarity(entry.fingerprint?.aligned, image.fingerprint?.aligned);
+        if (message) {
+          similarities.set(image.url, message);
+          if (!similarities.has(entry.url)) similarities.set(entry.url, message);
+        }
+      }
       groups.push(image);
       if (image.input !== image.url) duplicates.set(image.input, image.url);
     }
   }
+  for (const [copy, preferred] of reviewedCopies) duplicates.set(copy, duplicates.get(preferred) || preferred);
   groups.sort((a, b) => a.index - b.index);
-  const originalsShown = groups.filter(({ input, url }) => input !== url)
-    .map(({ url, fingerprint }) => ({ url, width: fingerprint.width, height: fingerprint.height }));
-  return finishDeduplication({ ...gallery, photoDiagnostics: [...(gallery.photoDiagnostics || []), ...originalsShown] },
-    groups.map(({ url }) => url), duplicates);
+  const originalsShown = images.filter(({ fingerprint }) => fingerprint).map(image => ({
+    url: image.url, width: image.fingerprint.width, height: image.fingerprint.height,
+    ...(rejection(image) && { status: rejection(image) })
+  }));
+  const diagnostics = new Map((gallery.photoDiagnostics || []).map(entry => [entry.url, entry]));
+  for (const photo of originalsShown) diagnostics.set(photo.url, { ...diagnostics.get(photo.url), ...photo });
+  return finishDeduplication({ ...gallery, photoDiagnostics: [...diagnostics.values()] },
+    groups.map(({ url }) => url), duplicates, similarities);
 }
 
 async function measurePhoto(url, signal, compareOfficial = false) {
@@ -326,15 +396,14 @@ export async function chooseGallery(galleries, signal, catalogPhotos = [], { pre
           const sample = measured[index];
           diagnostics.push({ url: value, width: sample?.width, height: sample?.height,
             status: !sample ? "Falha ao carregar imagem" : !sample.pixels ? "Abaixo da resolução mínima" :
-              !sample.whiteBackdrop && !sample.convertible ? "Fundo fora do padrão" :
-              sample === best ? "Melhor cópia do ângulo" : "Outra resolução do mesmo ângulo" });
+              photoBackdropStatus(sample) || (sample === best ? "Melhor cópia do ângulo" : "Outra resolução do mesmo ângulo") });
         }
         return best;
       }));
       photos.push(...samples.filter(Boolean));
     }
     const white = photos.filter((photo) => photo.whiteBackdrop);
-    const convertible = white.length ? [] : photos.filter((photo) => photo.convertible);
+    const convertible = photos.filter((photo) => photo.convertible);
     const usable = [...white, ...convertible];
     const known = await catalogSamples;
     const matchesCatalog = !gallery.identityConflict && usable.some((photo) => known.some((sample) => samePhoto(photo, sample, 8)));
@@ -362,14 +431,16 @@ export async function chooseGallery(galleries, signal, catalogPhotos = [], { pre
     const known = await catalogSamples;
     signal?.throwIfAborted();
     const white = known.filter((photo) => photo.whiteBackdrop);
-    const usable = white.length ? white : known.filter((photo) => photo.convertible);
+    const usable = known.filter(photo => !photoBackdropStatus(photo));
     if (!usable.length) return undefined;
     return deduplicateGallery({ ...shopifyFallback, url: usable[0].url, photos: usable.map(({ url }) => url),
-      convertedBackdrop: !white.length }, signal);
+      photoDiagnostics: known.map(photo => ({ url: photo.url, width: photo.width, height: photo.height,
+        status: photoBackdropStatus(photo) || "Exibida" })),
+      convertedBackdrop: usable.length > white.length }, signal);
   }
   const gallery = await deduplicateGallery(winner.gallery, signal);
   const declared = new Set((gallery.officialPhotos || []).map(url => imageIdentity(new URL(url))));
-  if (!gallery.identityConflict && gallery.photos.every((url) => declared.has(imageIdentity(new URL(url))))) {
+  if (!gallery.identityConflict && gallery.photos.length && gallery.photos.every((url) => declared.has(imageIdentity(new URL(url))))) {
     gallery.officialGallerySource = gallery.source;
   } else if (compareOfficial && !gallery.identityConflict) {
     const samples = winner.photos.filter(({ url }) => gallery.photos.includes(url));

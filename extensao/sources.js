@@ -1,4 +1,5 @@
 import { extractGallery as extractKabumGallery } from "./kabum.js";
+import { auditedSourceConflict, packageContentWarning, photoIdentityReview } from "./photo-audit.js";
 import { pageByteLimit, readLimitedBytes } from "./response-limits.js";
 import { barcodeConflict, brandConflict, capacityAssessment, checkPhotoVariant, conflictingRamDetails, evaluateMatch, includesReference, isVinikHub, matchingBrand, poweraPartFamily, poweraPartNumber, productReference, rankCandidates, references, sameBarcode, searchBarcode, searchPhrase, variantConflict, vinikHubBarcode } from "./matching.js";
 
@@ -1375,7 +1376,7 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
   const cableLengthMismatch = cableLength && advertisedLength && Number(cableLength) !== Number(advertisedLength);
   const variant = documentedColor || officialT60 ? {} : checkPhotoVariant(item, gallery);
   const capacity = capacityAssessment(searchPhrase(item), gallery.title, descriptionEvidence);
-  const incompatible = whiteG512Catalog && !whiteG512Confirmed ? "A fonte precisa confirmar o Logitech G512 X75 branco, referência 920-013948." :
+  const incompatible = auditedSourceConflict(item, gallery) || (whiteG512Catalog && !whiteG512Confirmed ? "A fonte precisa confirmar o Logitech G512 X75 branco, referência 920-013948." :
     taiffGlossOtherColor(item, gallery.title) ? "O anúncio é de outra cor da Taiff Gloss." :
     cabinetMonitor && !black240Monitor ? "A fonte não confirma o monitor preto de 49″ e 240 Hz." :
     md9Catalog && !md9ModelConfirmed ? "A fonte não confirma o conversor MD9 9462 USB 3.0 para HDMI." :
@@ -1400,7 +1401,7 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
       "O tamanho do filtro na fonte diverge do título do Shopify." :
     capacity.conflict ? ["A capacidade de memória ou armazenamento do anúncio diverge do cadastro do Shopify.", capacity.evidence].filter(Boolean).join(" ") :
     !officialT60 && variantConflict(searchPhrase(item), gallery.title) ? "A medida ou capacidade do anúncio diverge do cadastro do Shopify." :
-    variant.conflict || "";
+    variant.conflict || "");
   const catalogConflict = incompatible && sameBarcode(item.barcode, gallery.barcode);
   const conflictMessage = catalogConflict
     ? `Possível erro no cadastro Shopify: o EAN ${item.barcode} aparece em um anúncio com especificações diferentes. ${incompatible}`
@@ -1441,6 +1442,9 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
   const ramDivergence = conflictingRamDetails(searchPhrase(item), [item.description, ...gallery.descriptions]);
   const variantParam = ["variant", "variation", "variation_id"].some(key => new URL(gallery.url).searchParams.has(key));
   const pendingReasons = [
+    photoIdentityReview(item.sku),
+    packageContentWarning([item.title, item.description].filter(Boolean).join("\n"),
+      [gallery.title, ...gallery.descriptions].filter(Boolean).join("\n")),
     processorNeedsColor && "A cor das fotos ainda não foi confirmada. Confira a variante ativa e a tensão antes de baixar.",
     ramDivergence && "Há capacidades de RAM diferentes no título e na descrição. Confira a etiqueta do módulo.",
     voltageDivergence && "A página menciona 127 V e 220 V sem vincular as fotos à variante.",
@@ -1491,7 +1495,8 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
   const primaryVariant = manufacturerNames.has(manufacturer?.name) && manufacturer.name === gallery.source && identify(gallery.url) &&
     Boolean(gallery.source === "PowerA" ? exactPowerAVariant && activeVariant :
       officialT60 || officialH500 || (brandConfirmed && directReference && referenceConfirmed && !variantUnconfirmed));
-  const result = { ...photoDetails, variantPending: Boolean(pendingReasons.length), identityConflict, brandConfirmed, directReference: directReference || dualCharger, confirmedVariant, variantUnconfirmed,
+  const result = { ...photoDetails, auditSku: item.sku, identityReview: photoIdentityReview(item.sku),
+    variantPending: Boolean(pendingReasons.length), identityConflict, brandConfirmed, directReference: directReference || dualCharger, confirmedVariant, variantUnconfirmed,
     reviewedModel: Boolean(documentedReason && !identityConflict),
     reviewMatch: Boolean(reviewMatch || dualCharger || catalogTelevisionConflict),
     unreliableBarcode: Boolean(dualCharger || md9Catalog || reusedBarcode || catalogBarcodeConflict(item)),

@@ -27,7 +27,7 @@ async def main():
     variant_base = "https://loja.fortrek.com.br/mouse-qa-variantes"
     dryer = "Secador Cadence Eleva SEC565 127V"
     ram = "Memória Alltek 16GB DDR4 3200 ATK3200DDR4S/16 Notebook"
-    bitmap = Image.new("RGB", (550, 500), "white")
+    bitmap = Image.new("RGB", (650, 600), "white")
     ImageDraw.Draw(bitmap).rounded_rectangle((100, 140, 400, 360), 20, fill="#123456")
     image_file = io.BytesIO()
     bitmap.save(image_file, "PNG")
@@ -46,11 +46,20 @@ async def main():
     large_photo = photo + "?large=1"
     rear_photo = photo + "?rear=1"
     hits = []
+    audit_dir = os.environ.get("SKU_TEST_AUDITOR_DIR")
+    audit_images = {}
+    if audit_dir:
+        cache = json.loads(Path(audit_dir, "relatorio_fotos_cache.json").read_text(encoding="utf-8-sig"))
+        audit_skus = ("57877", "58484", "58389", "58390", "58584")
+        audit_images = {entry["url"]: Path(entry["local_file"]) for sku in audit_skus for entry in cache[sku]["images"]}
 
     async def respond(route):
         url = route.request.url
         parsed = urlparse(url)
         headers = {"access-control-allow-origin": "*"}
+        if url in audit_images:
+            await route.fulfill(path=audit_images[url], headers=headers, content_type="image/jpeg")
+            return
         if url in (photo, generic, photo + "?second=1"):
             await route.fulfill(body=image_file.getvalue(), headers=headers, content_type="image/png")
             return
@@ -165,7 +174,7 @@ async def main():
                 await page.evaluate('''async ({ ram, photo, rearPhoto, dryer }) => {
                   const { validateGallery } = await import("./sources.js");
                   const pending = { sku: "58439", title: "Memória 16GB DDR4 3200 Alltek Notebook",
-                    vendor: "Alltek", barcode: "7908598501288", searchVersion: 39, selected: [photo] };
+                    vendor: "Alltek", barcode: "7908598501288", searchVersion: 40, selected: [photo] };
                   pending.gallery = { ...validateGallery({ url: "https://www.kabum.com.br/produto/728212", source: "KaBuM",
                     title: ram, descriptions: ["Conteúdo: memória 8 GB DDR4"], explicitCodes: [], photos: [photo, rearPhoto] }, pending, true),
                     validationVersion: 13 };
@@ -371,10 +380,10 @@ async def main():
                 for _ in range(100):
                     versions = await page.evaluate("""async () => (await chrome.storage.local.get("fotosPorSku"))
                       .fotosPorSku.queue.map(item => item.gallery.photoDeduplicationVersion)""")
-                    if versions == [5, 5, 5]:
+                    if versions == [6, 6, 6]:
                         break
                     await asyncio.sleep(.15)
-                assert versions == [5, 5, 5], versions
+                assert versions == [6, 6, 6], versions
                 migrated = await page.evaluate('''async () => (await chrome.storage.local.get("fotosPorSku")).fotosPorSku.queue[0]''')
                 assert migrated["selected"] == [large_photo] and migrated["gallery"]["variantApproved"]
                 assert sum(d["status"] == "Exibida" for d in migrated["gallery"]["photoDiagnostics"]) == 2
@@ -382,6 +391,26 @@ async def main():
                 tail = await page.evaluate('''async () => (await chrome.storage.local.get("fotosPorSku"))
                   .fotosPorSku.queue.slice(1).map(item => [item.sku, item.selected, item.gallery.photos])''')
                 assert tail == [["38014", [large_photo], [large_photo]], ["20899", [photo], [photo]]]
+                migrated_card = page.locator('[data-sku="58532"]')
+                rear_tile = migrated_card.locator(".photo").nth(1)
+                await rear_tile.get_by_role("button", name="Definir principal").click()
+                await expect(rear_tile.get_by_role("button", name="Principal", exact=True)).to_have_attribute("aria-pressed", "true")
+                await page.evaluate("""() => {
+                  const download = chrome.downloads.download.bind(chrome.downloads);
+                  chrome.downloads.download = async options => {
+                    if (options.filename === "58532/58532_01.jpg") {
+                      const bitmap = await createImageBitmap(await (await fetch(options.url)).blob());
+                      const context = new OffscreenCanvas(1, 1).getContext("2d");
+                      context.drawImage(bitmap, -500, -500);
+                      window.primaryPixel = [...context.getImageData(0, 0, 1, 1).data];
+                      bitmap.close();
+                    }
+                    return download(options);
+                  };
+                }""")
+                await verify_jpegs(migrated_card.locator("[data-download]"), 7)
+                red, green, blue, _ = await page.evaluate("window.primaryPixel")
+                assert red > 120 and green < 90 and blue < 90, (red, green, blue)
 
                 comparisons = await page.evaluate("""async () => {
                   const { deduplicateGallery } = await import("./gallery-quality.js");
@@ -410,6 +439,72 @@ async def main():
                   return cases;
                 }""")
                 assert comparisons == [[2, True, True], [2, True, True]], comparisons
+                generic_quality = await page.evaluate("""async () => {
+                  const { deduplicateGallery } = await import("./gallery-quality.js");
+                  const { toJpeg } = await import("./photos.js");
+                  async function sample(size, flipped, background) {
+                    const canvas = new OffscreenCanvas(size, size);
+                    const ctx = canvas.getContext("2d");
+                    ctx.fillStyle = background;
+                    ctx.fillRect(0, 0, size, size);
+                    ctx.scale(flipped ? -size : size, size);
+                    if (flipped) ctx.translate(-1, 0);
+                    ctx.fillStyle = "#2255a0";
+                    ctx.fillRect(.1, .15, .4, .7);
+                    ctx.fillStyle = "#aa2000";
+                    ctx.fillRect(.5, .53, .3, .32);
+                    return URL.createObjectURL(await canvas.convertToBlob());
+                  }
+                  const [front, mirror, low, thumbnail, dark] = await Promise.all([
+                    sample(650, false, "white"), sample(650, true, "white"),
+                    sample(460, false, "white"), sample(380, false, "white"),
+                    sample(650, false, "#343530")
+                  ]);
+                  const result = await deduplicateGallery({ photos: [front, mirror, thumbnail, dark] });
+                  const lowGallery = await deduplicateGallery({ photos: [low] });
+                  const darkExport = await toJpeg(dark).then(() => "", error => error.message);
+                  return [result.photos.length, result.photoSimilarity[mirror], lowGallery.qualityReview,
+                    ...[thumbnail, dark].map(url => result.photoDiagnostics.find(photo => photo.url === url).status), darkExport];
+                }""")
+                assert generic_quality[0] == 2 and "espelhada" in generic_quality[1], generic_quality
+                assert "baixa resolução" in generic_quality[2] and generic_quality[3:5] == [
+                    "Abaixo da resolução mínima", "Fundo fora do padrão"], generic_quality
+                assert "fundo branco" in generic_quality[5], generic_quality
+                if audit_dir:
+                    real_photos = await page.evaluate("""async (photos) => {
+                      const { chooseGallery, deduplicateGallery } = await import("./gallery-quality.js");
+                      const { isAuditedWrongPhoto } = await import("./photo-audit.js");
+                      const { toJpeg } = await import("./photos.js");
+                      const result = {};
+                      for (const [sku, urls] of Object.entries(photos)) {
+                        const options = { shopifyFallback: { auditSku: sku, source: "Shopify" } };
+                        const gallery = await chooseGallery([], undefined, urls, options);
+                        const visible = gallery.photos.filter(url => !isAuditedWrongPhoto(sku, url));
+                        const output = await Promise.all(visible.map(async url => {
+                          const blob = await toJpeg(url);
+                          const bitmap = await createImageBitmap(blob);
+                          const canvas = new OffscreenCanvas(1, 1).getContext("2d");
+                          canvas.drawImage(bitmap, 0, 0);
+                          const white = [...canvas.getImageData(0, 0, 1, 1).data].every(value => value === 255);
+                          const valid = blob.type === "image/jpeg" && bitmap.width === 1000 &&
+                            bitmap.height === 1000 && blob.size <= 100000 && white;
+                          bitmap.close();
+                          return valid;
+                        }));
+                        const full = sku === "58390" && await deduplicateGallery({ auditSku: sku, photos: urls });
+                        result[sku] = { visible: visible.map(url => urls.indexOf(url) + 1), valid: output.every(Boolean),
+                          status: gallery.photoDiagnostics.find(photo => photo.url === urls[4])?.status,
+                          original: full && full.duplicatePhotos[urls[4]] === urls[1],
+                          notes: Object.keys(gallery.photoSimilarity).length };
+                      }
+                      return result;
+                    }""", {sku: [entry["url"] for entry in cache[sku]["images"]] for sku in audit_skus})
+                    assert all(result["valid"] for result in real_photos.values()), real_photos
+                    assert 7 not in real_photos["57877"]["visible"] and all(n <= 6 for n in real_photos["58484"]["visible"]), real_photos
+                    assert real_photos["58389"]["visible"] == [1, 2, 3, 4], real_photos
+                    assert real_photos["58390"]["status"] == "Fundo fora do padrão" and real_photos["58390"]["original"], real_photos
+                    assert 2 in real_photos["58584"]["visible"] and 3 not in real_photos["58584"]["visible"], real_photos
+                    print("Auditoria local: ", json.dumps(real_photos, ensure_ascii=False))
                 print("Chromium: aprovação, descarga em lote, 403, nova fonte, variante errada, imagem genérica e URLs de variantes validados.")
             finally:
                 await browser.close()

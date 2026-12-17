@@ -1,8 +1,9 @@
 import { lookupPublicSku } from "./syma-catalog.js";
+import { auditedPhotoNotes, auditedPhotoSku, isAuditedWrongPhoto, photoIdentityReview } from "./photo-audit.js";
 import { applyCatalog, assignTitle, buildCatalog, mergeCatalogs } from "./catalogo.js";
 import { includesReference, isVinikHub, poweraPartFamily, poweraPartNumber, productReference, sameBarcode, searchBarcode, searchPhrase, variantConflict } from "./matching.js";
 import { catalogWarnings, confirmPartNumbers, extractProductGallery, findSources, discoverMoreSources, identify, imageIdentity, loadGallery, taiffGlossOtherColor, validateGallery } from "./sources.js";
-import { chooseGallery, deduplicateGallery, galleryConfidence, minimumPhotoSize, photoDeduplicationVersion } from "./gallery-quality.js";
+import { chooseGallery, deduplicateGallery, galleryConfidence, minimumPhotoSize, photoDeduplicationVersion, photoResolution } from "./gallery-quality.js";
 import { downloadPhoto, photoPreview, toJpeg } from "./photos.js";
 import { kabumPhotoKey } from "./kabum.js";
 
@@ -34,7 +35,7 @@ let bulkDownloading = false;
 const elements = new Map();
 const jobs = new Map();
 const photoReviews = new Set();
-const searchVersion = 39;
+const searchVersion = 40;
 const angleRetests = new Set(["58546", "39781", "58384", "58380", "58547", "24615", "58430", "58431", "11983"]);
 const incompleteGalleryRetests = new Set(["58430", "58431", "58436"]);
 const numericReferenceChecks = new Set(["20899", "57615"]);
@@ -123,11 +124,15 @@ function renderCatalog() {
 }
 
 function readyItems() {
-  return state.queue.filter((item) => gallerySelectable(item) && item.gallery?.photos.length && !jobs.has(item.sku));
+  return state.queue.filter(item => gallerySelectable(item) && selectablePhotos(item).length && !jobs.has(item.sku));
+}
+
+function selectablePhotos(item) {
+  return (item.gallery?.photos || []).filter(url => !isAuditedWrongPhoto(item.sku, url));
 }
 
 function allPhotosSelected(items) {
-  return items.length > 0 && items.every((item) => item.selected?.length === item.gallery.photos.length);
+  return items.length > 0 && items.every(item => selectablePhotos(item).every(url => item.selected?.includes(url)));
 }
 
 function renderOverview() {
@@ -315,8 +320,8 @@ function updateDownload(item) {
   if (!download) return;
   const toggle = elements.get(item.sku)?.querySelector("[data-toggle-sku]");
   if (toggle) {
-    toggle.textContent = allPhotosSelected([item]) ? "Desselecionar todas" : `Selecionar todas (${item.gallery.photos.length})`;
-    toggle.disabled = !gallerySelectable(item) || jobs.has(item.sku) || bulkDownloading || updatingCatalog;
+    toggle.textContent = allPhotosSelected([item]) ? "Desselecionar todas" : `Selecionar todas (${selectablePhotos(item).length})`;
+    toggle.disabled = !gallerySelectable(item) || !selectablePhotos(item).length || jobs.has(item.sku) || bulkDownloading || updatingCatalog;
   }
   const job = jobs.get(item.sku);
   const count = item.selected?.length || 0;
@@ -329,14 +334,17 @@ function galleryReady(item) {
 }
 
 function galleryPending(gallery) {
-  if (!gallery || gallery.fromShopifyCatalog || gallery.variantApproved) return false;
+  if (!gallery || gallery.variantApproved) return false;
+  if (gallery.identityReview) return true;
+  if (gallery.fromShopifyCatalog) return false;
   return Boolean(gallery.variantPending || gallery.variantUnconfirmed || gallery.identityConflict || gallery.reviewMatch ||
     gallery.pendingPartNumber && !gallery.partNumberEvidence ||
     gallery.notes?.some(note => /modelo e o t[íi]tulo indicam 16 GB|n[aã]o vincula as fotos/i.test(note)));
 }
 
 function gallerySelectable(item) {
-  return galleryReady(item) && !galleryPending(item.gallery);
+  return galleryReady(item) && !galleryPending(item.gallery) &&
+    (!item.gallery.qualityReview || item.gallery.qualityApproved === JSON.stringify(item.gallery.photos));
 }
 
 function galleryNeedsAngles(gallery) {
@@ -363,7 +371,8 @@ async function openPhotoZoom(item, url, index, photoCount, title) {
   const request = new AbortController();
   zoomRequest = request;
   get("#photo-dialog-sku").textContent = `SKU ${item.sku}`;
-  get("#photo-dialog-title").textContent = `Foto ${index + 1} de ${photoCount}`;
+  const file = new URL(url).pathname.split("/").at(-1);
+  get("#photo-dialog-title").textContent = `Foto ${index + 1} de ${photoCount} · ${file}`;
   zoomImage.alt = `Foto ${index + 1} de ${title}`;
   zoomStatus.textContent = "Carregando foto ampliada…";
   zoomStatus.hidden = false;
@@ -376,7 +385,12 @@ async function openPhotoZoom(item, url, index, photoCount, title) {
     await zoomImage.decode();
     if (!photoDialog.open || zoomRequest !== request) return;
     zoomImage.hidden = false;
-    zoomStatus.hidden = true;
+    const preview = await cachedPreview(url);
+    const warnings = [photoResolution(preview.width, preview.height), ...auditedPhotoNotes(item.sku, url),
+      item.gallery.photoSimilarity?.[url], ...preview.warnings].filter(Boolean);
+    if (!photoDialog.open || zoomRequest !== request) return;
+    zoomStatus.textContent = ["JPEG final 1000 × 1000", ...warnings].join(" · ");
+    zoomStatus.hidden = false;
   } catch {
     if (photoDialog.open && zoomRequest === request) {
       resetPhotoZoom();
@@ -403,18 +417,38 @@ function renderGallery(body, item, job, evidence) {
     const counts = gallery.photoDiagnostics;
     details.append(node("summary", `${gallery.photos.length} fotos exibidas de ${counts.length} arquivos conferidos`));
     const list = node("ul");
-    for (const photo of counts) {
-      const row = node("li", `${photo.status}${photo.width ? ` · ${photo.width} × ${photo.height}` : ""} · `);
+    for (const [index, photo] of counts.entries()) {
+      const file = new URL(photo.url).pathname.split("/").at(-1);
+      const notes = [photo.width && photo.height && photoResolution(photo.width, photo.height),
+        gallery.photoSimilarity?.[photo.url], ...auditedPhotoNotes(item.sku, photo.url)];
+      const row = node("li", [`SKU ${item.sku} · Arquivo ${index + 1} · ${file}`, photo.status,
+        photo.width ? `${photo.width} × ${photo.height}` : "", ...notes].filter(Boolean).join(" · ") + " · ");
       row.append(external("Ver arquivo ↗", photo.url));
       list.append(row);
     }
     details.append(list);
     body.append(marker, details);
   } else body.append(marker);
+  if (gallery.qualityReview) {
+    body.append(node("p", gallery.qualityReview, "subtle warning"));
+    const signature = JSON.stringify(gallery.photos);
+    if (gallery.qualityApproved !== signature) {
+      const review = button("Confirmar revisão das fotos", () => {
+        if (item.gallery !== gallery || jobs.has(item.sku) || !confirm(gallery.qualityReview)) return;
+        gallery.qualityApproved = signature;
+        renderCard(item);
+        renderOverview();
+        save().catch(error => report(error.message));
+      });
+      review.disabled = Boolean(job) || bulkDownloading || updatingCatalog;
+      body.append(review);
+    }
+  }
   if (galleryPending(gallery)) {
     body.append(node("p", "Galeria pendente. Confirme a variante para selecionar e baixar as fotos.", "subtle warning"));
     const approve = button("Confirmar variante", async () => {
-      if (item.gallery !== gallery || jobs.has(item.sku) || !confirm("Você conferiu que estas fotos são da variante correta?")) return;
+      if (item.gallery !== gallery || jobs.has(item.sku) ||
+          !confirm([gallery.identityReview, "Você conferiu que estas fotos são da variante correta?"].filter(Boolean).join("\n\n"))) return;
       item.gallery = { ...gallery, variantApproved: true };
       item.selected = [];
       renderCard(item);
@@ -440,9 +474,24 @@ function renderGallery(body, item, job, evidence) {
     zoom.setAttribute("aria-haspopup", "dialog");
     const image = new Image();
     const size = node("span", "Preparando prévia…");
+    const wrongPhoto = isAuditedWrongPhoto(item.sku, url);
+    const file = new URL(url).pathname.split("/").at(-1);
+    const notes = [gallery.photoSimilarity?.[url], ...auditedPhotoNotes(item.sku, url)].filter(Boolean);
+    const information = node("p", `SKU ${item.sku} · Foto ${index + 1} · ${file}`, "photo-file subtle");
+    const warnings = node("p", notes.join(" "), "photo-file subtle warning");
+    const primary = button(item.primaryPhoto === url ? "Principal" : "Definir principal", () => {
+      if (item.gallery !== gallery || !gallerySelectable(item) || wrongPhoto) return;
+      item.primaryPhoto = url;
+      item.selected = [...new Set([...(item.selected || []), url])];
+      renderCard(item);
+      renderOverview();
+      save().catch(error => report(error.message));
+    }, "ghost photo-primary");
+    primary.disabled = true;
+    primary.setAttribute("aria-pressed", String(item.primaryPhoto === url));
     const check = node("input");
     check.type = "checkbox";
-    check.checked = gallerySelectable(item) && Boolean(item.selected?.includes(url));
+    check.checked = !wrongPhoto && gallerySelectable(item) && Boolean(item.selected?.includes(url));
     check.disabled = true;
     check.setAttribute("aria-label", `Selecionar foto ${index + 1}`);
     check.addEventListener("change", () => {
@@ -464,7 +513,7 @@ function renderGallery(body, item, job, evidence) {
         tile.remove();
         return false;
       }
-      size.textContent = `Origem ${width} × ${height} · JPEG final 1000 × 1000${Math.max(width, height) < 600 ? " · Baixa resolução" : ""}`;
+      size.textContent = `Origem ${width} × ${height} · JPEG final 1000 × 1000`;
       return true;
     }
     previewCallbacks.set(image, async () => {
@@ -475,10 +524,12 @@ function renderGallery(body, item, job, evidence) {
         image.addEventListener("load", () => {
           URL.revokeObjectURL(objectUrl);
           image.dataset.framed = "true";
-          check.disabled = !gallerySelectable(item) || job?.type === "download" || updatingCatalog;
+          check.disabled = wrongPhoto || !gallerySelectable(item) || job?.type === "download" || updatingCatalog;
+          primary.disabled = check.disabled;
         }, { once: true });
         image.addEventListener("error", () => URL.revokeObjectURL(objectUrl), { once: true });
         image.src = objectUrl;
+        warnings.textContent = [photoResolution(preview.width, preview.height), ...notes, ...preview.warnings].filter(Boolean).join(" ");
       } catch {
         if (!image.isConnected) return;
         size.textContent = "Prévia indisponível";
@@ -488,7 +539,7 @@ function renderGallery(body, item, job, evidence) {
       size.textContent = "Prévia indisponível";
     });
     label.append(image, check, size);
-    tile.append(label, zoom);
+    tile.append(label, zoom, information, warnings, primary);
     grid.append(tile);
     previewObserver.observe(image);
   }
@@ -534,7 +585,12 @@ function setGallery(item, gallery) {
   const oldUrl = item.gallery?.url;
   const photoKey = gallery.source === "KaBuM" ? kabumPhotoKey : (url) => imageIdentity(new URL(url));
   const selected = new Set((item.selected || []).map((url) => photoKey(gallery.duplicatePhotos?.[url] || url)));
-  item.selected = oldUrl === gallery.url && !galleryPending(gallery) ? gallery.photos.filter((photo) => selected.has(photoKey(photo))) : [];
+  item.selected = oldUrl === gallery.url && !galleryPending(gallery) ? gallery.photos.filter(photo =>
+    !isAuditedWrongPhoto(item.sku, photo) && selected.has(photoKey(photo))) : [];
+  if (item.primaryPhoto) {
+    const preferred = gallery.duplicatePhotos?.[item.primaryPhoto] || item.primaryPhoto;
+    item.primaryPhoto = gallery.photos.find(photo => photoKey(photo) === photoKey(preferred) && !isAuditedWrongPhoto(item.sku, photo));
+  }
   if (oldUrl !== gallery.url) delete item.exported;
   item.gallery = { ...gallery, validationVersion: galleryValidationVersion };
   delete item.galleryAssessment;
@@ -546,7 +602,7 @@ async function reviewSavedPhotoCopy(item) {
       gallery.photoDeduplicationVersion === photoDeduplicationVersion || jobs.has(item.sku) || photoReviews.has(item)) return;
   photoReviews.add(item);
   try {
-    const updated = await deduplicateGallery(gallery);
+    const updated = await deduplicateGallery({ ...gallery, auditSku: item.sku });
     if (!state.queue.includes(item) || item.gallery !== gallery || jobs.has(item.sku)) return;
     setGallery(item, updated);
     await save();
@@ -574,10 +630,10 @@ function scheduleSearches(items = state.queue, force = false, supplement = false
       galleryReady(item) && item.gallery.photos.length;
     const refreshAngles = galleryReady(item) && !item.gallery.fromShopifyCatalog &&
       (angleRetests.has(item.sku) || galleryNeedsAngles(item.gallery));
-    const keepPrevious = [37, 38].includes(item.searchVersion) || (previousGalleryReady ||
+    const keepPrevious = [37, 38, 39].includes(item.searchVersion) || (previousGalleryReady ||
       item.searchVersion === 36 && galleryReady(item)) && !refreshAngles;
-    const refreshIncomplete = incompleteGalleryRetests.has(item.sku) && item.searchVersion !== searchVersion &&
-      (!galleryReady(item) || item.gallery.photos.length < 2);
+    const refreshIncomplete = item.searchVersion !== searchVersion && (auditedPhotoSku(item.sku) ||
+      incompleteGalleryRetests.has(item.sku) && (!galleryReady(item) || item.gallery.photos.length < 2));
     if (!force && ((keepPrevious && !refreshIncomplete) || item.searchVersion === searchVersion || (!item.title && statusBySku.has(item.sku)))) continue;
     statusBySku.delete(item.sku);
     delete item.galleryAssessment;
@@ -615,25 +671,29 @@ function pump() {
 async function searchItem(item, job) {
   const signal = job.controller.signal;
   item.searchVersion = 0;
-  if (!item.title) {
-    const product = await lookupPublicSku(item.sku, signal).catch(error => {
+  if (!item.title || auditedPhotoSku(item.sku)) {
+    const product = await lookupPublicSku(item.sku, signal, item.handle).catch(error => {
       signal.throwIfAborted();
+      if (item.title) return null;
       throw new Error(error.name === "TimeoutError" ? "A consulta pública da Syma demorou demais. Tente novamente." : error.message);
     });
     signal.throwIfAborted();
-    if (!product?.title) {
+    if (!product?.title && !item.title) {
       statusBySku.set(item.sku, "Nenhum cadastro público confirmou este SKU. Informe o título ou tente novamente.");
       return;
     }
-    assignTitle(item, product, "storefront");
-    await save();
-    renderCard(item);
+    if (product?.title) {
+      assignTitle(item, product, "storefront");
+      await save();
+      renderCard(item);
+    }
   }
   const catalogPhotos = shopifyPhotos(item);
   if (catalogPhotos.length) {
-    const notes = catalogWarnings(item);
+    const identityReview = photoIdentityReview(item.sku);
+    const notes = [...catalogWarnings(item), ...(identityReview ? [identityReview] : [])];
     const gallery = await chooseGallery([], signal, catalogPhotos, { shopifyFallback: {
-      title: item.title, source: "Shopify", fromShopifyCatalog: true,
+      title: item.title, source: "Shopify", fromShopifyCatalog: true, auditSku: item.sku, identityReview,
       reason: "Fotos já cadastradas no Shopify", notes
     } });
     signal.throwIfAborted();
@@ -733,7 +793,7 @@ async function searchItem(item, job) {
   const retainPrevious = previous && !galleryPending(previous) && !identityConflicts.has(previous.url) &&
     (job.supplement || previous.manual || previous.variantApproved || item.selected?.length);
   const anchor = retainPrevious ? previous : best;
-  if (anchor && !galleryPending(anchor)) {
+  if (anchor && !galleryPending(anchor) && !photoIdentityReview(item.sku)) {
     const sameProduct = verified.filter(gallery => !galleryPending(gallery) &&
       !variantConflict(anchor.title, gallery.title) &&
       (gallery.referenceConfirmed || gallery.exactBarcode && !gallery.unreliableBarcode || gallery.reviewedModel));
@@ -932,7 +992,9 @@ async function replaceSource(item, url, html) {
 }
 
 async function beginDownload(item, selection, replaceExisting = overwrite.checked) {
-  const selected = selection || [...(item.selected || [])];
+  const selected = (selection || item.selected || []).filter(url => !isAuditedWrongPhoto(item.sku, url));
+  const primaryIndex = selected.indexOf(item.primaryPhoto);
+  if (primaryIndex > 0) selected.unshift(...selected.splice(primaryIndex, 1));
   if (!selected.length || !state.queue.includes(item) || jobs.has(item.sku) || updatingCatalog ||
       (bulkDownloading && !selection) || !gallerySelectable(item)) return;
   const gallery = item.gallery;
@@ -945,7 +1007,6 @@ async function beginDownload(item, selection, replaceExisting = overwrite.checke
   const folder = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(encoded) ? "_" + encoded : encoded;
   const errors = [];
   let success = 0;
-  let large = 0;
   try {
     for (const [index, photo] of selected.entries()) {
       if (!current()) break;
@@ -954,7 +1015,6 @@ async function beginDownload(item, selection, replaceExisting = overwrite.checke
         const blob = await toJpeg(photo);
         if (!current()) break;
         await downloadPhoto(blob, `${folder}/${filename}`, replaceExisting);
-        if (blob.size > 100 * 1024) large++;
         success++;
       } catch (error) {
         errors.push(`${filename} · ${error.message}`);
@@ -965,7 +1025,7 @@ async function beginDownload(item, selection, replaceExisting = overwrite.checke
       if (errors.length) statusBySku.set(item.sku, errors.join(" "));
     }
     await save();
-    if (!selection) report(`${success}/${selected.length} foto(s) na pasta ${folder}.${large ? ` ${large} acima de 100 KB.` : ""}`);
+    if (!selection) report(`${success}/${selected.length} foto(s) na pasta ${folder}.`);
   } catch (error) {
     report(error.message);
   } finally {
@@ -974,12 +1034,14 @@ async function beginDownload(item, selection, replaceExisting = overwrite.checke
     scheduleSearches([item]);
     void reviewSavedPhotoCopy(item);
   }
-  return { success, large };
+  return { success };
 }
 
 function applyPhotoSelection(item, clear) {
-  item.selected = clear ? [] : [...item.gallery.photos];
-  elements.get(item.sku)?.querySelectorAll(".photo input").forEach(input => { input.checked = !clear; });
+  item.selected = clear ? [] : selectablePhotos(item);
+  elements.get(item.sku)?.querySelectorAll(".photo input").forEach((input, index) => {
+    input.checked = item.selected.includes(item.gallery.photos[index]);
+  });
   updateDownload(item);
 }
 
@@ -1002,21 +1064,19 @@ get("#download-marked").addEventListener("click", async () => {
   state.queue.forEach(updateDownload);
   renderOverview();
   let success = 0;
-  let large = 0;
   const total = batch.reduce((count, entry) => count + entry.selected.length, 0);
   try {
     for (const { item, gallery, selected } of batch) {
       if (item.gallery !== gallery) continue;
       const result = await beginDownload(item, selected, replaceExisting);
       success += result?.success || 0;
-      large += result?.large || 0;
     }
   } finally {
     bulkDownloading = false;
     state.queue.forEach(updateDownload);
     renderOverview();
   }
-  report(`${success}/${total} foto(s) baixadas nas pastas dos SKUs.${large ? ` ${large} acima de 100 KB.` : ""}`);
+  report(`${success}/${total} foto(s) baixadas nas pastas dos SKUs.`);
 });
 
 async function updateCatalog(files, partial) {
@@ -1154,6 +1214,13 @@ for (const item of state.queue) {
   if (item.titleSource === "catalog" && !item.handle) applyCatalog(item, catalog?.products);
   const reference = productReference(item);
   const gallery = item.gallery;
+  const identityReview = photoIdentityReview(item.sku);
+  if (gallery && identityReview && gallery.identityReview !== identityReview) {
+    gallery.identityReview = identityReview;
+    gallery.variantApproved = false;
+    gallery.notes = [...(gallery.notes || []), identityReview];
+    queueChanged = true;
+  }
   if (item.sku === "58175" && !gallery?.fromShopifyCatalog &&
       (gallery && gallery.validationVersion < 18 || item.searchVersion === 37 && !gallery)) {
     delete item.gallery;

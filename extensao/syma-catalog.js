@@ -18,7 +18,7 @@ function shopifyImages(images) {
     .map(value => value.startsWith("//") ? "https:" + value : value))];
 }
 
-export async function lookupPublicSku(sku, signal) {
+export async function lookupPublicSku(sku, signal, knownHandle) {
   const deadline = AbortSignal.timeout(6500);
   const request = signal ? AbortSignal.any([signal, deadline]) : deadline;
   const query = new URLSearchParams({
@@ -28,15 +28,33 @@ export async function lookupPublicSku(sku, signal) {
     "resources[options][fields]": "variants.sku",
     "resources[options][unavailable_products]": "show"
   });
-  const results = await readJson(`${storefront}/search/suggest.json?${query}`, request);
+  const validHandle = handle => typeof handle === "string" && /^[a-z0-9][a-z0-9-]*$/i.test(handle);
+  const pages = new Map();
+  const load = handle => {
+    if (!pages.has(handle)) {
+      pages.set(handle, readJson(`${storefront}/products/${handle}.js`, request)
+        .then(product => ({ product }), error => ({ error })));
+    }
+    return pages.get(handle);
+  };
+  if (validHandle(knownHandle)) load(knownHandle);
+  const suggestion = await readJson(`${storefront}/search/suggest.json?${query}`, request)
+    .then(results => ({ results }), error => ({ error }));
+  const { results } = suggestion;
   const suggestions = results?.resources?.results?.products;
-  if (!Array.isArray(suggestions)) return null;
-  const handles = [...new Set(suggestions.slice(0, 4).map(product => product.handle)
-    .filter(handle => typeof handle === "string" && /^[a-z0-9][a-z0-9-]*$/i.test(handle)))];
-  const pages = await Promise.all(handles.map(handle => readJson(`${storefront}/products/${handle}.js`, request)));
-  const exact = pages.filter(product => product && Array.isArray(product.variants) && typeof product.title === "string")
+  if (Array.isArray(suggestions)) {
+    for (const { handle } of suggestions.slice(0, 4)) if (validHandle(handle)) load(handle);
+  }
+  const replies = await Promise.all(pages.values());
+  signal?.throwIfAborted();
+  const matches = replies.map(({ product }) => product)
+    .filter(product => product && Array.isArray(product.variants) && typeof product.title === "string")
     .flatMap(product => product.variants.filter(variant => String(variant.sku || "").trim() === sku)
       .map(variant => ({ product, variant })));
+  const exact = matches.filter(({ variant }, index) => !variant.id ||
+    matches.findIndex(match => match.variant.id === variant.id) === index);
+  const error = suggestion.error || replies.find(reply => reply.error)?.error;
+  if (!exact.length && error) throw error;
   if (exact.length !== 1) return null;
   const [{ product, variant }] = exact;
   const images = product.variants.length === 1 && Array.isArray(product.images) ? product.images : [variant.featured_image?.src];

@@ -2,6 +2,7 @@ import { loadPhotoBitmap } from "./image-loader.js";
 
 const outputSize = 1000;
 const frameSize = 840;
+export const minimumPhotoSize = 400;
 const isBackdropBlack = (data, offset) => Math.max(data[offset], data[offset + 1], data[offset + 2]) <= 20;
 
 export function whitePhotoSample(bitmap) {
@@ -342,6 +343,9 @@ async function framedPhoto(url, size, timeout, signal) {
   const originalWidth = bitmap.width;
   const originalHeight = bitmap.height;
   try {
+    if (Math.max(originalWidth, originalHeight) < minimumPhotoSize) {
+      throw new Error("Foto abaixo da resolução mínima de 400 px.");
+    }
     const canvas = new OffscreenCanvas(size, size);
     const context = canvas.getContext("2d", { alpha: false });
     const prepared = photoOnWhite(bitmap);
@@ -356,24 +360,28 @@ async function framedPhoto(url, size, timeout, signal) {
     context.drawImage(prepared, bounds.x, bounds.y, bounds.width, bounds.height,
       Math.floor((outputSize - width) / 2) * previewScale, Math.floor((outputSize - height) / 2) * previewScale,
       width * previewScale, height * previewScale);
-    return { canvas, width: originalWidth, height: originalHeight };
+    const warnings = [];
+    if (bounds.x <= 2 || bounds.y <= 2 || bounds.x + bounds.width >= prepared.width - 2 ||
+        bounds.y + bounds.height >= prepared.height - 2) warnings.push("Produto próximo à borda na origem. Confira se há corte.");
+    return { canvas, width: originalWidth, height: originalHeight, warnings };
   } finally {
     bitmap.close();
   }
 }
 
 export async function photoPreview(url) {
-  const { canvas, width, height } = await framedPhoto(url, 280, 8000);
+  const { canvas, width, height, warnings } = await framedPhoto(url, 280, 8000);
   const blob = await canvas.convertToBlob({ type: "image/jpeg", quality: .86 });
-  return { blob, width, height };
+  return { blob, width, height, warnings };
 }
 
 export async function toJpeg(url, { signal } = {}) {
   const { canvas } = await framedPhoto(url, outputSize, 20000, signal);
-  for (let quality = 92; ; quality = Math.max(45, quality - 5)) {
+  for (let quality = 92; ; quality = Math.max(5, quality - 5)) {
     signal?.throwIfAborted();
     const blob = await canvas.convertToBlob({ type: "image/jpeg", quality: quality / 100 });
-    if (blob.size <= 100 * 1024 || quality === 45) return blob;
+    if (blob.size <= 100_000) return blob;
+    if (quality === 5) throw new Error("Não foi possível exportar esta foto com até 100 KB.");
   }
 }
 
