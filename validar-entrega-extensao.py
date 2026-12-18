@@ -1,5 +1,6 @@
 """Valida arquivos da extensão Fotos por SKU e ZIP já existente."""
 import argparse
+import stat
 import subprocess
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
@@ -51,6 +52,8 @@ def check_zip(root, archive):
             if len(names) != len(set(names)):
                 errors.append("ZIP: nomes duplicados")
             for item in package.infolist():
+                if stat.S_ISLNK(item.external_attr >> 16):
+                    errors.append(f"ZIP: link simbolico {item.filename}")
                 if item.is_dir() and item.filename != "extensao/":
                     errors.append(f"ZIP: diretorio inesperado {item.filename}")
             for name in sorted(expected & set(names)):

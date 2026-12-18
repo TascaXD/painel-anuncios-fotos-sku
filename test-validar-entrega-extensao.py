@@ -1,8 +1,9 @@
 import importlib.util
+import stat
 import tempfile
 import unittest
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 spec = importlib.util.spec_from_file_location(
     "validador", Path(__file__).with_name("validar-entrega-extensao.py"))
@@ -44,6 +45,18 @@ class DeliveryTests(unittest.TestCase):
     def test_empty(self):
         (self.folder / "catalogo-inicial.csv").write_bytes(b"")
         self.assertIn("Pasta: vazio ou link catalogo-inicial.csv", validator.check_files(self.root))
+
+    def test_zip_symlink_with_identical_content(self):
+        archive = self.root / "symlink.zip"
+        with ZipFile(archive, "w") as package:
+            for name in validator.REQUIRED:
+                entry = ZipInfo("extensao/" + name)
+                if name == "matching.js":
+                    entry.create_system = 3
+                    entry.external_attr = (stat.S_IFLNK | 0o777) << 16
+                package.writestr(entry, (self.folder / name).read_bytes())
+        self.assertEqual(validator.check_zip(self.root, archive),
+                         ["ZIP: link simbolico extensao/matching.js"])
 
     def test_zip_mismatch_and_extra(self):
         errors = validator.check_zip(self.root, self.package(True))
