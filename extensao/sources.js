@@ -4,6 +4,8 @@ import { pageByteLimit, readLimitedBytes } from "./response-limits.js";
 import { barcodeConflict, brandConflict, capacityAssessment, checkPhotoVariant, conflictingRamDetails, evaluateMatch, includesReference, isVinikHub, matchingBrand, poweraPartFamily, poweraPartNumber, productReference, rankCandidates, references, sameBarcode, searchBarcode, searchPhrase, variantConflict, vinikHubBarcode } from "./matching.js";
 
 const sources = [
+  { name: "RotaShop", host: "rotashop.com.br", path: /^\/camera-de-seguranca-ip-fisheye-12mp-hikvision-(ds-2cd63c5g0-ivs)-1-29mm\/?$/i },
+  { name: "Net Computadores", host: "netcomputadores.com.br", path: /^\/p\/[\w-]+\/(\d+)\/?$/i },
   { name: "KaBuM", host: "kabum.com.br", path: /^\/produto\/(\d+)/, search: (q) => `https://www.kabum.com.br/busca/${q}` },
   { name: "Amazon", host: "amazon.com.br", path: /\/(?:dp|gp\/product)\/([a-z0-9]{10})\b/i, search: (q) => `https://www.amazon.com.br/s?k=${q}` },
   { name: "Mercado Livre", host: "mercadolivre.com.br", path: /\/(?:p\/)?(MLB-?\d+)\b/i, search: (q) => `https://lista.mercadolivre.com.br/${q.replaceAll("%20", "-")}` },
@@ -32,7 +34,8 @@ const sources = [
   { name: "Leroy Merlin", host: "leroymerlin.com.br", path: /^\/[\w%,-]+_(\d+)\/?$/i },
   { name: "DeepCool", host: "deepcool.com", path: /^\/products\/.*\/(\d+)\.shtml$/i, catalog: true },
   { name: "Gigabyte", host: "gigabyte.com", path: /^\/(?:br\/)?Power-Supply\/([\w-]+)\/?$/i, catalog: true },
-  { name: "Samsung", host: "samsung.com", path: /^\/br\/(?:support\/model\/([\w-]+)|tablets\/[\w-]+\/[\w-]+-(sm-[\w-]+))\/?$/i, catalog: true },
+  { name: "Samsung", host: "samsung.com", path: /^\/br\/(?:support\/model\/([\w-]+)|(?:tablets|monitors)\/[\w-]+\/[\w-]+-(sm-[\w-]+|ls[a-z0-9]+))\/?$/i, catalog: true },
+  { name: "CiaPC", host: "ciapc.com.br", path: /^\/hardware\/cooler\/para-gabinete\/(fan-[\w-]+)\/?$/i },
   { name: "RDW Brasil", host: "rdwbrasil.com.br", path: /^\/produto\/([\w-]+)\/?$/i },
   { name: "Compumaq", host: "compumaq.com.br", path: /^\/loja\/produto\/(\d+)\/[\w-]+\/?$/i },
   { name: "RAR", host: "rar.com.br", path: /^\/(?:multifuncionais|toner-tintas)\/(?:[\w-]+\/)+([\w-]+)\/?$/i },
@@ -91,6 +94,33 @@ function documentedMemoryGallery(item, url) {
 }
 
 const catalogLinks = {
+  "7898742251513": ["https://www.ciapc.com.br/hardware/cooler/para-gabinete/fan-120mm-round5-siroco-reverse-black-r5-siroco-rv-b-2217"],
+  "PVPCR30508GB128B2F": ["https://www.amazon.com.br/dp/B0HS2JZBNV"],
+  "7897054601146": ["https://www.amazon.com.br/dp/B0CZS87R7Q"],
+  "711719023876": ["https://www.kabum.com.br/produto/939943", "https://www.amazon.com.br/dp/B0FPGF9J2J"],
+  "LS27F320GALMZD": ["https://www.samsung.com/br/monitors/full-hd-1080p/essential-monitor-s3-s32gf-27-inch-fhd-ips-120hz-ls27f320galmzd/"],
+  "7908020903178": ["https://www.pcyes.com.br/fonte-gamer-electro-v2-pcyes-650w-80plus-bronze-elecv2pto650w"],
+  "7898742251957": ["https://www.kabum.com.br/produto/1069015"],
+  "7898742251728": ["https://www.kabum.com.br/produto/1003494"],
+  "7898742251735": ["https://www.kabum.com.br/produto/1003495"],
+  "7898742251414": ["https://www.kabum.com.br/produto/957218"],
+  "7898742251759": ["https://www.kabum.com.br/produto/1003513"],
+  "7898742251742": ["https://www.kabum.com.br/produto/1003512"],
+  "7898742251643": ["https://www.kabum.com.br/produto/1003506"],
+  "7898742251582": ["https://www.kabum.com.br/produto/1003508"],
+  "7898554609625": ["https://loja.fortrek.com.br/teclado-gamer-magnetico-fortrek-ora-pro-preto"],
+  "7898554608994": ["https://loja.fortrek.com.br/mouse-gamer-fortrek-rogue-wirelles-preto"],
+  "7893137330316": ["https://netcomputadores.com.br/p/35120196-furukawa-patch-cord-cat-6/109476"],
+  "DS-2CD63C5G0-IVS": ["https://www.rotashop.com.br/camera-de-seguranca-ip-fisheye-12mp-hikvision-ds-2cd63c5g0-ivs-1-29mm"],
+  "W1030XZ": ["https://www.kabum.com.br/produto/1060369"],
+  "730BT": ["https://www.kabum.com.br/produto/996909"],
+  "912-V397-1008": ["https://hardstore.com.br/shop/products/placa-de-video-msi-geforce-rtx-3060-ventus-2x-oc-v1-12gb-gddr6-192-bits-pci-express-4-0"],
+  "DS-2CD1041G2-LIU": ["https://www.kabum.com.br/produto/921584"],
+  "7908445427686": ["https://www.kabum.com.br/produto/565331"],
+  "7908445435810": ["https://www.kabum.com.br/produto/954984"],
+  "6931847199579": ["https://www.kabum.com.br/produto/538367"],
+  "730143313377": ["https://www.kabum.com.br/produto/203463"],
+  "7899298637943": ["https://www.kabum.com.br/produto/291970"],
   "097855209078": ["https://www.pichau.com.br/teclado-mecanico-logitech-g-g512-x-75-switch-dual-swap-branco-920-013948",
     "https://www.kabum.com.br/produto/1051577/teclado-magnetico-mecanico-gamer-logitech-g512-x-75-hot-swappable-rapid-trigger-rgb-lightsync-pc-e-mac-layout-us-920-013948"],
   "7897013534249": ["https://www.kabum.com.br/produto/549951/bateria-elgin-alcalina-9v-cartela-com-1-cod-82158",
@@ -213,6 +243,13 @@ const catalogLinks = {
 
 // These pages identify the photographed variant even when their structured data omits the GTIN.
 const reviewedTitles = {
+  "711719023876": [/playstation.?\s*5/i, /825\s*gb/i, /digital/i, /astro bot/i, /gran turismo 7/i],
+  "7898742251643": [/round5/i, /R5-WC-EURUS-240B-2230\b/i, /240mm/i, /black|preto/i],
+  "7898742251582": [/round5/i, /R5-WC-ZEPHYRO-360B-2224\b/i, /360mm/i, /black|preto/i],
+  "7898742251414": [/round5/i, /R5-SIROCO-FW-B-2205\b/i, /120mm/i],
+  "730BT": [/\bjbl\b/i, /tune\s*730bt\b/i, /JBLT730BTBLKBR\b/i, /preto/i],
+  "DS-2CD1041G2-LIU": [/hikvision/i, /DS-2CD1041G2-LIU\b/i, /2[.,]8\s*mm/i],
+  "7908445435810": [/pilha/i, /\bAA\b/i, /C\/4/i, /VP2AB4A\b/i],
   TAQ2000: [/philips/i, /TAQ2000BK(?:\/00)?\b/i],
   PMGZ49C24: [/pcyes/i, /z49c/i, /49/, /240\s*hz/i, /black vulcan/i],
   "7908598501288": [/alltek/i, /atk3200ddr4s[ /-]+16/i, /notebook/i, /16\s*gb/i],
@@ -323,6 +360,8 @@ function expectsInstaxWhitePack(item) {
 }
 
 const documentedPowerA = [
+  { barcode: "617885159817", catalog: "NSGP0549-01", official: "NSGP0549-01",
+    url: "https://www.powera.com/pt-br/p/nintendo/nintendo-switch-2/controles/controles-sem-fio-nintendo-switch-2/controle-advantage-sem-fio-powera-para-nintendo-switch-2-pokemon-mega-evolutions-nsgp0549-01/" },
   { barcode: "617885170911", catalog: "NSCS0602-01", official: "NSCS0602",
     url: "https://www.powera.com/en-gb/p/nintendo/nintendo-switch-2/protection/protection-case-for-nintendo-switch-2-pok%C3%A9mon-pikachu-moments-nscs0602/" },
   { barcode: "617885176616", catalog: "NSGP0634-01B", official: "NSCS0634-01",
@@ -635,7 +674,8 @@ export async function findSources(item, signal) {
     ...sources.filter((source) => source.search).map(async (source) => {
       const direct = await searchStore(source, query, signal);
       if (signal?.aborted || !secondary || (direct && rankCandidates(discoveryItem, direct).some((candidate) => candidate.level >= (barcode ? 3 : 2)))) return direct;
-      const byTitle = await searchStore(source, model && model !== query ? model : secondary, signal);
+      const specific = model && model !== query && /\d/.test(model) && model.length >= 5;
+      const byTitle = await searchStore(source, specific ? model : secondary, signal);
       return direct || byTitle ? [...(direct || []), ...(byTitle || [])] : null;
     }),
     searchIndex(barcode || model ? `"${query}"` : query, signal, !barcode),
@@ -984,15 +1024,31 @@ export function extractProductGallery(document, pageUrl) {
       .map(productPhotoGroup).find(Boolean) || productPhotoGroup(cover);
     photos = group ? photos.filter(url => productPhotoGroup(url) === group) : [];
   }
-  const samsungTablet = store?.name === "Samsung" && store.path.exec(page.pathname)?.[2]?.toUpperCase();
-  const samsungPhotos = samsungTablet ? [...new Set([...document.querySelectorAll("img[data-desktop-src][alt]")]
+  const samsungModel = store?.name === "Samsung" && store.path.exec(page.pathname)?.[2]?.toUpperCase();
+  const samsungPhotos = samsungModel ? [...new Set([...document.querySelectorAll("img[data-desktop-src][alt]")]
     .filter((tag) => /^(?:front|back|l-side|r-side|l-perspective|r-perspective|dynamic|pen-front)\b/i.test(tag.alt))
     .map((tag) => httpsUrl(tag.getAttribute("data-desktop-src"), pageUrl))
     .filter((url) => url?.hostname === "images.samsung.com" &&
-      url.pathname.toLowerCase().startsWith(`/is/image/samsung/p6pim/br/${samsungTablet.toLowerCase()}/gallery/`))
+      url.pathname.toLowerCase().startsWith(`/is/image/samsung/p6pim/br/${samsungModel.toLowerCase()}/gallery/`))
     .map((url) => url.href))] : [];
+  if (samsungModel && samsungModel.startsWith("LS")) {
+    const folder = "/is/image/samsung/p6pim/br/" + samsungModel.toLowerCase() + "/gallery/";
+    const urls = document.documentElement.innerHTML.match(/\/\/images\.samsung\.com\/is\/image\/samsung\/p6pim\/br\/[\w/-]+/gi) || [];
+    const originals = urls.map(path => new URL("https:" + path)).filter(url =>
+      url.pathname.startsWith(folder) && !url.pathname.includes("-thumb-"));
+    // A versão móvel da ficha exibe somente a capa e uma miniatura.
+    if (samsungModel === "LS27F320GALMZD" && originals.length) {
+      const prefix = "https://images.samsung.com" + folder + "br-full-hd-1080p-ls27f320galmzd-";
+      for (const view of ["back-black-548329094", "r-dynamic-black-548329104", "back-r-dynamic-black-548329096",
+        "r-side-black-548329108", "top-black-548329110", "detail-connectivity--black-548329098", "front--black-548329102"]) {
+        originals.push(new URL(prefix + view));
+      }
+    }
+    samsungPhotos.splice(0, samsungPhotos.length, ...new Set(originals.map(url => url.href + "?$1164_776_PNG$")));
+    photos = [];
+  }
   if (samsungPhotos.length) {
-    title = `${document.title.split("|")[0].trim() || title} – ${samsungTablet}`;
+    title = `${document.title.split("|")[0].trim() || title} – ${samsungModel}`;
     photos = samsungPhotos;
   }
   if (store?.name === "RAR" && /\bC3326I\b/i.test(title)) {
@@ -1005,7 +1061,7 @@ export function extractProductGallery(document, pageUrl) {
   }
   const activeVariant = store?.name === "PowerA" &&
     document.querySelector('[data-gtm-product-id][data-gtm-variant-id]')?.getAttribute("data-gtm-variant-id");
-  const visibleModel = samsungPhotos.length ? samsungTablet : store?.name === "PowerA"
+  const visibleModel = samsungPhotos.length ? samsungModel : store?.name === "PowerA"
     ? activeVariant ||
       (document.querySelector("main") || document.body)?.textContent.match(/\bSKU\s*:?\s*((?:[A-Z]{4}\d{4}|\d{7})-\d{2}[A-Z]?)\b/i)?.[1]
     : store?.name === "BenQ" ? page.pathname.match(/\/(wdc\d+[a-z]?)\.html$/i)?.[1] : "";
@@ -1131,6 +1187,29 @@ export async function confirmPartNumbers(galleries, item, signal) {
 
 export async function loadGallery(value, item, { signal, automatic = false, crossCheck = false } = {}) {
   const url = httpsUrl(value);
+  if (url?.href === catalogLinks["DS-2CD63C5G0-IVS"][0] && productReference(item)?.toUpperCase() === "DS-2CD63C5G0-IVS") {
+    const base = "https://images.tcdn.com.br/img/img_prod/711193/camera_de_seguranca_ip_fisheye_12mp_hikvision_ds_2cd63c5g0_ivs_1_29mm_1549_";
+    const files = ["1_d052b6212c5842c2b063dde852340174", "2_15dfc3babcde249046d85629beaaaad8",
+      "3_f95601ec712fc1a1f72b258a8e0c1f4c", "4_7dde88f1d845489c04a3f58c872aa786", "5_ae4776bf784f3d15746bf9c8a22bf4ee"];
+    return validateGallery({ url: url.href, source: "RotaShop", title: "Câmera IP Fisheye 12MP Hikvision DS-2CD63C5G0-IVS (1.29mm)",
+      model: "DS-2CD63C5G0-IVS", explicitCodes: [], descriptions: [], photos: files.map(file => base + file + ".png") },
+      item, automatic, crossCheck);
+  }
+  if (url?.href === catalogLinks["7893137330316"][0] && productReference(item) === "35120196") {
+    return validateGallery({ url: url.href, source: "Net Computadores", title: "35120196 Furukawa Patch Cord CAT.6 Multilan 1,5m azul",
+      model: "35120196", explicitCodes: [], descriptions: [], photos: ["https://netcomputadores.com.br/dbimg/produtos/35120196_135795_g.jpg"] },
+      item, automatic, crossCheck);
+  }
+  // A ficha também mostra as variantes branca e forward. Somente os três
+  // originais do produto 182589124 correspondem ao código RV-B da embalagem.
+  if (url?.href === catalogLinks["7898742251513"][0] && sameBarcode(item.barcode, "7898742251513") &&
+      /siroco/i.test(item.title) && /reverse/i.test(item.title) && /black|preto/i.test(item.title)) {
+    const base = "https://images.tcdn.com.br/img/img_prod/1159412/fan_120mm_round5_siroco_reverse_black_r5_siroco_rv_b_2217_182589124_";
+    const files = ["1_dea6885172a7469f1b62b91bd8901918", "2_f5d181e49464491df57d02abcab9ebf8", "3_5c48c8acfc13e9a07ce6554f8468e910"];
+    return validateGallery({ url: url.href, source: "CiaPC", title: "Fan 120mm Round5 Siroco Reverse Black R5-SIROCO-RV-B-2217",
+      model: "R5-SIROCO-RV-B-2217", explicitCodes: [], descriptions: [], photos: files.map(file => base + file + ".jpg") },
+      item, automatic, crossCheck);
+  }
   if (!url) throw new Error("Cole o endereço HTTPS de uma página de produto.");
   let response;
   try {
@@ -1153,6 +1232,14 @@ export async function loadGallery(value, item, { signal, automatic = false, cros
     throw error;
   }
   const gallery = extractProductGallery(response.document, response.url);
+  if (identify(response.url)?.key === "KaBuM:939943" && sameBarcode(item.barcode, "711719023876") &&
+      /-branco\/?$/.test(new URL(response.url).pathname) && reviewedTitleMatch(item, gallery)) {
+    gallery.title += " – Branco";
+  }
+  if (item.sku === "58136" && identify(response.url)?.key === "KaBuM:939872") {
+    // A segunda imagem traz microSDXC, enquanto a variante de 32 GB é microSDHC.
+    gallery.photos = gallery.photos.filter(photo => !new URL(photo).pathname.endsWith("_1797253119.jpg"));
+  }
   const documentedMemory = documentedMemoryGallery(item, response.url);
   if (documentedMemory && gallery.photos.length && includesReference(gallery.title, documentedMemory.model) &&
       /\b(?:pret[oa]|branc[oa])\b/i.test(gallery.title) &&
@@ -1345,6 +1432,16 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     fortrekReferenceSuffix(gallery.title)
   ].filter(code => code && code !== fortrekCatalogCode))] : [];
   const conflicts = officialPowerA || officialT60 || officialH500 || instaxGallery || samsungOfficial ? [] : conflictingModels(expected, declared, [gallery.title, ...descriptionEvidence].map(normalizeModel))
+    .filter(code => !(gallery.source === "CiaPC" && expectedCode === "SIROCO" &&
+      sameBarcode(item.barcode, "7898742251513") && /^R5-SIROCO-RV-B-2217$/i.test(code)))
+    .filter(code => !(expectedCode?.endsWith("/M") && code.toUpperCase() === expectedCode.slice(0, -2) &&
+      includesReference(gallery.title, expectedCode) && !gallery.explicitCodes.includes(code)))
+    .filter(code => !(reviewedTitle && (
+      expectedCode === "730BT" && /^JBLT730BTBLKBR$/i.test(code) ||
+      expectedCode === "SIROCO" && /^R5-SIROCO-FW-B-2205$/i.test(code) ||
+      expectedCode === "DS-2CD1041G2-LIU" && code === "311328060" ||
+      /^R5-WC-/i.test(expectedCode) && /^(?:R5-WC-EURUS-240B-2230|R5-WC-ZEPHYRO-360B-2224)$/i.test(code) &&
+        code.toUpperCase().startsWith(expectedCode) && includesReference(gallery.title, code))))
     .filter(code => !(officialDuley && /^WCDLY240$/i.test(code)))
     .filter(code => !(whiteG512Confirmed && /^G512$/i.test(code)))
     .filter(code => !(officialTat1139 && /^TAT1139BK\/00$/i.test(code)))

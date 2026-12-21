@@ -1,0 +1,3 @@
+Base 48353b3. Extensão 0.7.11. Reproduzidos modelos divergentes e galerias misturadas na fila de 35 itens do Opera. Corrigidas identidade, fontes, migração, deduplicação e preservação da seleção na suplementação. Suíte de navegador passou após ajuste da versão de deduplicação. Próxima ação é validar as últimas fontes e a fila ativa.
+Validação final em disco com 58 testes Node, 5 de entrega, inventário de 18 arquivos e Chromium aprovados. Versão 0.7.11 recarregada no Opera com 35 cadastros preservados. Conferir pendências do cooler sem modelo e transformador sem foto específica. Galerias dependem das fontes públicas.
+

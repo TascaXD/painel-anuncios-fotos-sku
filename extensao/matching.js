@@ -8,7 +8,7 @@ const colorGroups = [
   ["rosa", "pink"], ["cinza", "gray", "grey"]
 ];
 const codeKey = (text) => normalize(text).replaceAll(" ", "");
-const ignoredCodes = /^(?:abnt\d*|cat[5-8][ae]?|rj\d+|lszh|fullhd|\d{3,4}[pi]|ddr[345]|usb\d+|wifi[4567]|gen\d+|hdmi\d*|sata\d*|pcie\d*|bt\d+|ip\d+|rgb\d*|\d+x\d+(?:mm|cm|m)?)$/i;
+const ignoredCodes = /^(?:abnt\d*|cat[5-8][ae]?|rj\d+|lszh|fullhd|\d{3,4}[pi]|ddr[345]|usb\d+|wifi[4567]|gen\d+|hdmi\d*|sata\d*|pcie\d*|bt\d+|ip\d+|rgb\d*|round5|\d+x\d+(?:mm|cm|m)?)$/i;
 const brands = {
   HP: /\b(?:hp|hewlett packard)\b/, Lenovo: /\blenovo\b/, Fortrek: /\bfortrek\b/, Redragon: /\bredragon\b/,
   Furukawa: /\b(?:furukawa|soho\s*plus)\b/, Intelbras: /\bintelbras\b/, Fujifilm: /\b(?:fujifilm|instax)\b/,
@@ -17,8 +17,47 @@ const brands = {
   Brinox: /\bbrinox\b/, Tramontina: /\btramontina\b/, Mallory: /\bmallory\b/, Fibracem: /\bfibracem\b/,
   MD9: /\bmd9\b/, PowerA: /\bpower\s*a\b/, 'Lian Li': /\blian\s*li\b/, Sandisk: /\bsan\s*disk\b/,
   BringIT: /\bbring\s*it\b/, Vinik: /\bvinik\b/, Maxprint: /\bmax\s*print\b/, Panasonic: /\bpanasonic\b/,
-  Gshield: /\bg\s*shield\b/, "3M": /\b3m\b/, Epson: /\bepson\b/, Canon: /\bcanon\b/, Elgin: /\belgin\b/, Logitech: /\blogitech\b/
+  Gshield: /\bg\s*shield\b/, "3M": /\b3m\b/, Epson: /\bepson\b/, Canon: /\bcanon\b/, Elgin: /\belgin\b/, Logitech: /\blogitech\b/,
+  Round5: /\bround\s*5\b/, JBL: /\bjbl\b/, Dell: /\bdell\b/
 };
+
+const round5Family = /\b(jetta|siroco|nordwind|aurora|conducta|eurus|zephyro)\b/;
+const round5Direction = /\b(reverse|rv|forward|foward|fw)\b/g;
+
+function specificVariantConflict(expected, actual, requireEvidence = false) {
+  const wanted = normalize(expected);
+  const offered = normalize(actual);
+  const match = (value, expression) => [...new Set([...value.matchAll(expression)].map((result) => result[1]))];
+  const differs = (first, second) => first.length === 1 &&
+    ((second.length > 0 && (second.length !== 1 || second[0] !== first[0])) || (requireEvidence && !second.length));
+  const family = wanted.match(round5Family)?.[1];
+  if (/\bround\s*5\b/.test(wanted) && family) {
+    const actualFamilies = match(offered, new RegExp(round5Family.source, "g"));
+    if (differs([family], actualFamilies)) return "A fonte não confirma a linha de produto Round5 do cadastro.";
+    const directions = (title) => [...new Set(match(title, round5Direction).map((direction) =>
+      /^(reverse|rv)$/.test(direction) ? "reverse" : "forward"))];
+    if (differs(directions(wanted), directions(offered))) return "A fonte não confirma o sentido de fluxo de ar Round5 do cadastro.";
+    const colors = (title) => colorGroups.filter((group) => group.some((color) =>
+      title.split(" ").includes(color))).map((group) => group[0]);
+    if (differs(colors(wanted), colors(offered))) return "A fonte não confirma a cor Round5 do cadastro.";
+    if (family === "conducta") {
+      const grams = (title) => [...new Set(match(accents(title), /\b(\d+(?:[.,]\d+)?)\s*g\b/g).map((amount) => Number(amount.replace(",", "."))))];
+      const conductivity = (title) => [...new Set(match(accents(title), /\b(\d+(?:[.,]\d+)?)\s*w\s*[/]\s*m\s*[-· ]?\s*k\b/g).map((amount) => Number(amount.replace(",", "."))))];
+      if (differs(grams(expected), grams(actual))) return "A fonte não confirma o peso da pasta térmica Round5 Conducta.";
+      if (differs(conductivity(expected), conductivity(actual))) return "A fonte não confirma a condutividade térmica Round5 Conducta.";
+    }
+  }
+  if (/\bjbl\b/.test(wanted)) {
+    const tune = (title) => match(title, /\btune\s*(\d{3,4})\s*bt\b/g);
+    if (differs(tune(wanted), tune(offered))) return "A referência JBL Tune Bluetooth diverge do cadastro.";
+  }
+  if (/\bmd9\b/.test(wanted) && /\bcabo\b/.test(wanted) && /\bhdmi\b/.test(wanted) &&
+    !/\b(?:conversor|adaptador|extensor)\b/.test(wanted) && !/\bhdmi\b/.test(offered) &&
+    (requireEvidence || /\b(?:dc|power jack|carregamento|vostro|inspiron)\b/.test(offered))) {
+    return "A fonte não confirma um cabo HDMI MD9.";
+  }
+  return "";
+}
 
 export const vinikHubBarcode = "7908020917779";
 
@@ -39,6 +78,8 @@ export function matchingBrand(item, candidate) {
 }
 
 export function checkPhotoVariant(item, candidate) {
+  const specificConflict = specificVariantConflict([item.vendor, searchPhrase(item)].filter(Boolean).join(" "), candidate.title, true);
+  if (specificConflict) return { conflict: specificConflict };
   const expectedTitle = normalize(searchPhrase(item));
   const actualTitle = normalize(candidate.title);
   const expected = new Set(expectedTitle.split(" "));
@@ -111,7 +152,7 @@ export function barcodeConflict(expected, actual) {
   return Boolean(wanted.length && offered.length && !wanted.some((code) => offered.includes(code)));
 }
 
-const capacityAmount = "(\\d+(?:[.,]\\d+)?)\\s*(tb|gb|mb)\\b";
+const capacityAmount = "(\\d+(?:[.,]\\d+)?)\\s*(tb|gb|mb)\\b(?!\\s*\\/\\s*s\\b)";
 const capacityLabel = "(mem[oó]ria (?:ram|interna)|armazenamento(?: interno)?|ssd|nvme|hdd?|emmc|ufs|ram|(?:lp)?ddr[2-6]x?|(?:mem[oó]ria de v[ií]deo|vram|gddr[3-7]x?))";
 const capacityPattern = new RegExp(`\\b(?:${capacityLabel}\\b\\s*(?:de\\s+|[:=]\\s*)?${capacityAmount}|${capacityAmount}(?:\\s+(?:de\\s+)?${capacityLabel}\\b)?)`, "gi");
 
@@ -184,7 +225,12 @@ export function capacityAssessment(expected, actual, technicalDetails = []) {
   for (const [group, sizes] of wanted) {
     const memoryModule = /^\s*mem[oó]ria\b/i.test(expected) && wanted.size === 1 && offered.size === 1 &&
       [group, offered.keys().next().value].every(key => key === "ram" || key === "unknown");
-    const found = offered.get(group) || (memoryModule ? offered.values().next().value : undefined);
+    const singleComponent = wanted.size === 1 && offered.size === 1 &&
+      (/^\s*placa de v[ií]deo\b/i.test(expected) && /\b(?:rtx|gtx|radeon)\s*\d/i.test(actual) &&
+        [group, offered.keys().next().value].every(key => key === "video" || key === "unknown") ||
+      /^\s*cart[aã]o de mem[oó]ria\b/i.test(expected) && /\b(?:sd|microsd|cart[aã]o)\b/i.test(actual) &&
+        [group, offered.keys().next().value].every(key => key === "storage" || key === "unknown"));
+    const found = offered.get(group) || (memoryModule || singleComponent ? offered.values().next().value : undefined);
     if (group === "unknown" && (wanted.size > 1 || offered.size > 1 || sizes.size > 1 || found?.size > 1)) {
       if (!found || sizes.size !== found.size || [...sizes].some((size) => !found.has(size))) missing = true;
       continue;
@@ -197,6 +243,7 @@ export function capacityAssessment(expected, actual, technicalDetails = []) {
 }
 
 export function variantConflict(expected, actual) {
+  if (specificVariantConflict(expected, actual)) return true;
   if (capacityAssessment(expected, actual).conflict) return true;
   const dimensionPairs = (title) => [...String(title).matchAll(/\b(\d+(?:[.,]\d+)?)\s*(mm|cm|m)?\s*[x×]\s*(\d+(?:[.,]\d+)?)(?:\s*(mm|cm|m))?\b/gi)]
     .map(([, width, widthUnit, height, heightUnit]) => ({
@@ -247,6 +294,20 @@ export function poweraPartFamily(code) {
 export function productReference(item) {
   const title = searchPhrase(item);
   const brandTitle = [item.vendor, title].join(" ");
+  // O campo de título do ERP corta referências longas. Use só a primeira
+  // linha da descrição, com prefixo coincidente e formato do fabricante.
+  const opening = String(item.description || "").split(/\r?\n/, 1)[0].slice(0, 180);
+  const partial = title.match(/\s[-–—]\s*((?:912-V|PVPCR|ARGBSF|R5-WC-)[\w-]+)$/i)?.[1];
+  if (partial) {
+    const complete = opening.match(/\b(?:912-V\d{3}-\d{3,4}|PVPCR\d+GB\d+B\dF|ARGBSF\d{4}BR|R5-WC-[A-Z]+-\d{3}[BW]-\d{4})\b/ig);
+    if (complete?.length === 1 && complete[0].toUpperCase().startsWith(partial.toUpperCase())) return complete[0].toUpperCase();
+  }
+  const part = title.match(/\b(?:100-\d{9}BOX|DS-3E\d+P-EI\/M|VP2AB4A|SF\s*1821)\b/i)?.[0];
+  if (part) return part.replace(/\s/g, "").toUpperCase();
+  if (/\bjbl\b/i.test(brandTitle)) {
+    const model = title.match(/\bTune\s*(\d{3,4})\s*BT\b/i)?.[1];
+    if (model) return model + "BT";
+  }
   if (/\blogitech\b/i.test(brandTitle) && /\bG512\b/i.test(title)) {
     const opening = String(item.description || "").slice(0, 180).split(/\r?\n/, 1)[0];
     const part = [title, opening].map(text => /\b920-\d{6}\b/.exec(text)?.[0]).find(Boolean);
@@ -285,6 +346,10 @@ export function productReference(item) {
   if (suffix !== title && references(suffix).some((value) => codeKey(value) === codeKey(suffix))) return suffix;
   const fromTitle = references(title)[0];
   if (fromTitle) return fromTitle;
+  if (/\bround\s*5\b/i.test(brandTitle)) {
+    const family = normalize(title).match(round5Family)?.[1];
+    if (family) return family.toUpperCase();
+  }
   const labels = String(item.description || "").matchAll(/(?:^|[\n;]|\s)\s*(?:modelo|refer[eê]ncia|mpn|part number)\s*[:#-]\s*([a-z0-9][a-z0-9./-]*)/gi);
   const found = new Map();
   for (const [, value] of labels) {
@@ -327,6 +392,7 @@ export function evaluateMatch(item, candidate, { discovery = false } = {}) {
   const wrongColor = expectedColors.length && actualColors.length && !actualColors.some((group) => expectedColors.includes(group));
   const variantMatches = titleTerms(item.variant, []).filter((word) => actualWords.has(word)).length;
   if (brandConflict(item, candidate)) return null;
+  if (specificVariantConflict([item.vendor, expectedTitle].filter(Boolean).join(" "), title, !discovery)) return null;
   if (!discovery && (wrongAccessory || wrongColor || barcodeConflict(item.barcode, candidate.barcode) || variantConflict(expectedTitle, title))) return null;
   if (discovery && (ean || code)) {
     return { level: ean ? 3 : 2, score: coverage + variantMatches / 10, reason: "Referência a conferir na página" };

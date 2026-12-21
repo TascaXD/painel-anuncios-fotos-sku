@@ -35,14 +35,14 @@ let bulkDownloading = false;
 const elements = new Map();
 const jobs = new Map();
 const photoReviews = new Set();
-const searchVersion = 40;
+const searchVersion = 41;
 const angleRetests = new Set(["58546", "39781", "58384", "58380", "58547", "24615", "58430", "58431", "11983"]);
 const incompleteGalleryRetests = new Set(["58430", "58431", "58436"]);
 const numericReferenceChecks = new Set(["20899", "57615"]);
 const updatedSkuChecks = new Set(["58387", "20440"]);
 const revisedSkuChecks = new Set(["39781", "58387", "20440", "58532"]);
 const previousSkuChecks = new Set(["58390", "58396", "58520", ...revisedSkuChecks]);
-const galleryValidationVersion = 18;
+const galleryValidationVersion = 19;
 const statusBySku = new Map();
 let workers = 0;
 const previewCache = new Map();
@@ -245,7 +245,7 @@ function renderCard(item, refocus) {
     for (const note of catalogWarnings(item)) body.append(node("p", note, "subtle warning"));
     const message = item.candidates?.length ? "As fontes encontradas estão disponíveis para revisão." : "Nenhuma fonte confiável encontrada.";
     if (!hasCatalogPhotos || statusBySku.has(item.sku)) {
-      body.append(node("p", statusBySku.get(item.sku) ||
+      body.append(node("p", missingPhotoReason(item) || statusBySku.get(item.sku) ||
         (item.galleryAssessment === "blocked" ? "A loja bloqueou o carregamento da galeria." : missingFaxPhoto(item) || message), "subtle"));
     }
   }
@@ -591,7 +591,7 @@ function setGallery(item, gallery) {
     const preferred = gallery.duplicatePhotos?.[item.primaryPhoto] || item.primaryPhoto;
     item.primaryPhoto = gallery.photos.find(photo => photoKey(photo) === photoKey(preferred) && !isAuditedWrongPhoto(item.sku, photo));
   }
-  if (oldUrl !== gallery.url) delete item.exported;
+  if (oldUrl !== gallery.url || JSON.stringify(item.gallery?.photos) !== JSON.stringify(gallery.photos)) delete item.exported;
   item.gallery = { ...gallery, validationVersion: galleryValidationVersion };
   delete item.galleryAssessment;
 }
@@ -630,7 +630,7 @@ function scheduleSearches(items = state.queue, force = false, supplement = false
       galleryReady(item) && item.gallery.photos.length;
     const refreshAngles = galleryReady(item) && !item.gallery.fromShopifyCatalog &&
       (angleRetests.has(item.sku) || galleryNeedsAngles(item.gallery));
-    const keepPrevious = [37, 38, 39].includes(item.searchVersion) || (previousGalleryReady ||
+    const keepPrevious = [37, 38, 39, 40].includes(item.searchVersion) || (previousGalleryReady ||
       item.searchVersion === 36 && galleryReady(item)) && !refreshAngles;
     const refreshIncomplete = item.searchVersion !== searchVersion && (auditedPhotoSku(item.sku) ||
       incompleteGalleryRetests.has(item.sku) && (!galleryReady(item) || item.gallery.photos.length < 2));
@@ -765,8 +765,10 @@ async function searchItem(item, job) {
         stage: pending ? "Pendente" : "Confirmada", review: pending, plausible: Boolean(confirmation),
         thumbnail: pending && confirmation?.photos[0] });
     }
-    const current = (previous?.manual || item.selected?.length) && verified.find((gallery) => gallery.url === previous?.url);
-    const preferred = previous?.manual && current ? { ...current, manual: true, needsCatalogPhoto: false } : current;
+    const current = (job.supplement || previous?.manual || previous?.variantApproved || item.selected?.length) &&
+      verified.find((gallery) => gallery.url === previous?.url);
+    const preferred = previous?.manual && current ? { ...current, manual: true, needsCatalogPhoto: false,
+      variantApproved: Boolean(previous.variantApproved && !galleryPending(current)) } : current;
     const preferredGallery = preferred && !preferred.partNumberEvidence && !preferred.pendingPartNumber && !preferred.needsCatalogPhoto
       ? preferred : null;
     const options = preferredGallery ? [preferredGallery, ...verified.filter(({ url }) => url !== preferredGallery.url)] : verified;
@@ -786,26 +788,37 @@ async function searchItem(item, job) {
       const retry = await inspect(extra);
       galleries = [...galleries, ...retry.galleries];
       verified = [...verified, ...retry.verified];
-      if (!best || retry.best && !galleryPending(retry.best)) best = retry.best;
+      if (!best || galleryPending(best) && retry.best && !galleryPending(retry.best)) best = retry.best;
     }
   }
   signal.throwIfAborted();
-  const retainPrevious = previous && !galleryPending(previous) && !identityConflicts.has(previous.url) &&
-    (job.supplement || previous.manual || previous.variantApproved || item.selected?.length);
-  const anchor = retainPrevious ? previous : best;
+  if (job.supplement && previous && best?.url !== previous.url && !identityConflicts.has(previous.url)) {
+    item.candidates = [...alternatives.values()];
+    item.searchVersion = searchVersion;
+    statusBySku.set(item.sku, "Não foi possível reconfirmar a fonte atual. Confira as alternativas em Substituir fonte.");
+    await save();
+    return;
+  }
+  const anchor = best;
   if (anchor && !galleryPending(anchor) && !photoIdentityReview(item.sku)) {
-    const sameProduct = verified.filter(gallery => !galleryPending(gallery) &&
-      !variantConflict(anchor.title, gallery.title) &&
-      (gallery.referenceConfirmed || gallery.exactBarcode && !gallery.unreliableBarcode || gallery.reviewedModel));
+    // Só combinar fontes com o mesmo EAN confiável ou a mesma referência completa.
+    const reference = productReference(product);
+    const hasPart = gallery => reference && reference.length >= 5 && /[a-z]/i.test(reference) &&
+      /\d/.test(reference) && gallery.brandConfirmed && (gallery.reviewedModel ||
+        gallery.referenceConfirmed && includesReference(gallery.title, reference));
+    const hasBarcode = gallery => gallery.exactBarcode && !gallery.unreliableBarcode;
+    const sameProduct = job.supplement || galleryNeedsAngles(anchor) ? verified.filter(gallery =>
+      gallery.url !== anchor.url && !galleryPending(gallery) && !gallery.needsCatalogPhoto &&
+      !variantConflict(anchor.title, gallery.title) && !variantConflict(gallery.title, anchor.title) &&
+      (hasBarcode(anchor) && hasBarcode(gallery) || hasPart(anchor) && hasPart(gallery))) : [];
     const extras = await Promise.all(sameProduct.map(gallery => chooseGallery([gallery], signal)));
     const usable = extras.filter(Boolean);
     const photos = usable.flatMap(gallery => gallery.photos);
-    const refreshedAnchor = usable.find(gallery => gallery.url === anchor.url);
-    const combined = await deduplicateGallery({ ...anchor, ...refreshedAnchor, manual: anchor.manual, variantApproved: anchor.variantApproved,
+    const combined = !usable.length ? anchor : await deduplicateGallery({ ...anchor,
       photos: [...anchor.photos, ...photos],
       photoDiagnostics: [...new Map([...(anchor.photoDiagnostics || []), ...usable.flatMap(gallery =>
         gallery.photoDiagnostics || [])].map(photo => [photo.url, photo])).values()],
-      additionalSources: [...new Set([...(anchor.additionalSources || []), ...usable.map(gallery => gallery.url)])].filter(url => url !== anchor.url) }, signal);
+      additionalSources: [...new Set(usable.map(gallery => gallery.url))] }, signal);
     signal.throwIfAborted();
     item.candidates = [...alternatives.values()];
     setGallery(item, combined);
@@ -814,9 +827,9 @@ async function searchItem(item, job) {
     const reasons = [
       blockedSources.size && "Algumas fontes bloquearam a consulta.",
       counts.some(candidate => candidate.stage === "Pendente") && "Há variantes pendentes em Substituir fonte.",
-      combined.photoDiagnostics.some(photo => photo.status === "Fundo fora do padrão") && "Algumas imagens foram rejeitadas pelo fundo."
+      combined.photoDiagnostics?.some(photo => photo.status === "Fundo fora do padrão") && "Algumas imagens foram rejeitadas pelo fundo."
     ].filter(Boolean);
-    if (job.supplement) reasons.unshift(combined.photos.length > anchor.photos.length ?
+    if (job.supplement) reasons.unshift(combined.photos.some(url => !previous?.photos.includes(url)) ?
       "Novos ângulos da variante adicionados." : "Nenhum novo ângulo confirmado.");
     statusBySku.set(item.sku, reasons.join(" "));
     await save();
@@ -860,6 +873,20 @@ async function searchItem(item, job) {
   }
   item.searchVersion = searchVersion;
   await save();
+}
+
+function missingPhotoReason(item) {
+  if (item.sku === "3167" && /athlon/i.test(item.title) && !productReference(item))
+    return "O Akasa AK-786 é compatível com a descrição, mas o cadastro não traz o modelo. Confira a etiqueta do cooler.";
+  if (item.sku === "47132" && /eletrotrafo/i.test(item.title))
+    return "Confirme a placa do transformador monofásico 10 kVA, entrada e saída 220 V. Modelos 220/380 V são diferentes.";
+  if (item.sku === "56899" && /W1030XZ/i.test(item.title))
+    return "O cadastro exige W1030XZ de contrato. A embalagem encontrada mostra W1030XC. Confira o sufixo na caixa branca.";
+  if (item.sku === "58113" && /35120196/.test(item.title))
+    return "Confirme 35120196 na embalagem do Multilan Cat6 azul de 1,5 m. A foto alternativa mostra 35129070.";
+  if (item.sku === "47287" && /DS-2CD63C5G0-IVS\b/i.test(item.title))
+    return "A ficha confirma DS-2CD63C5G0-IVS 12 MP, lente 1,29 mm. Falta uma foto confirmada dessa versão, sem os sufixos B ou D.";
+  return "";
 }
 
 function missingFaxPhoto(item) {
@@ -1215,6 +1242,18 @@ for (const item of state.queue) {
   const reference = productReference(item);
   const gallery = item.gallery;
   const identityReview = photoIdentityReview(item.sku);
+  const recheck = !gallery?.fromShopifyCatalog && (
+    gallery?.additionalSources?.length && (gallery.validationVersion || 0) < galleryValidationVersion ||
+    item.searchVersion === 40 && !gallery?.manual && (!gallery || galleryPending(gallery) || item.sku === "58136" ||
+      variantConflict(searchPhrase(item), gallery.title) || /\b(?:round5|md9|jbl tune)\b/i.test(item.title)));
+  if (recheck) {
+    if (gallery) {
+      gallery.variantApproved = false;
+      gallery.variantPending = true;
+    }
+    item.searchVersion = 0;
+    queueChanged = true;
+  }
   if (gallery && identityReview && gallery.identityReview !== identityReview) {
     gallery.identityReview = identityReview;
     gallery.variantApproved = false;
@@ -1238,7 +1277,7 @@ for (const item of state.queue) {
     gallery.variantPending = true;
     queueChanged = true;
   }
-  if (galleryPending(gallery) && item.selected?.length) {
+  if (!recheck && galleryPending(gallery) && item.selected?.length) {
     item.selected = [];
     queueChanged = true;
   }

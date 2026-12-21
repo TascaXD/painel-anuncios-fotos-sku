@@ -1,0 +1,1 @@
+Revisar os 35 itens do Fotos por SKU. Corrigir identidade, mistura de fontes, duplicatas e busca. Preservar escolhas, validar casos negativos e positivos e testar a extensão no navegador. Registrar lacunas por SKU sem publicar.

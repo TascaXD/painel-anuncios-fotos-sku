@@ -80,6 +80,18 @@ export function isAuditedWrongPhoto(sku, url) {
 }
 
 export function auditedPhotoDuplicate(sku, url, candidates) {
+  // Mesma vista com outra iluminação RGB ou pequena rotação do rotor.
+  const views = {
+    "58752": ["957218", "1797346727", "1797346724"],
+    "58749": ["1003506", "1797346723", "1797346722"],
+    "58756": ["1069015", "1797346725", "1797346724"]
+  };
+  const view = views[sku];
+  if (view && url.startsWith("https://images.kabum.com.br/produtos/fotos/sync_mirakl/" + view[0] + "/") &&
+      url.endsWith("_" + view[1] + ".jpg")) {
+    const preferred = url.replace("_" + view[1] + ".jpg", "_" + view[2] + ".jpg");
+    if (candidates.includes(preferred)) return preferred;
+  }
   const file = knownFile(url);
   const preferred = sku === "58389" && file === "foto_1796915443301.jpg" ? "foto_1796915439670.jpg" :
     sku === "58390" && file === "foto_1796915452441.jpg" ? "foto_1796915449171.jpg" :

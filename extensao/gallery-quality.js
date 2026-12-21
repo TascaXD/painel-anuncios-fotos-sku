@@ -4,7 +4,7 @@ import { loadPhotoBitmap } from "./image-loader.js";
 import { auditedPhotoDuplicate, keepAuditedSimilarViews } from "./photo-audit.js";
 
 export { minimumPhotoSize };
-export const photoDeduplicationVersion = 6;
+export const photoDeduplicationVersion = 7;
 const extensiveGalleryWarning = "Galeria extensa (> 8 fotos): confira se não há mistura de modelos/variantes.";
 
 export function photoResolution(width, height) {
@@ -70,7 +70,7 @@ async function sha256(bytes) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function alignedProduct(bitmap) {
+function alignedProduct(bitmap, convertible = false) {
   const size = 300;
   const sample = new OffscreenCanvas(size, size).getContext("2d", { willReadFrequently: true });
   sample.fillStyle = "white";
@@ -78,6 +78,9 @@ function alignedProduct(bitmap) {
   sample.imageSmoothingQuality = "high";
   sample.drawImage(bitmap, 0, 0, size, size);
   const { data } = sample.getImageData(0, 0, size, size);
+  // Compare convertible and already-white copies using the same backdrop.
+  const converted = convertible && replaceBlackBackdrop({ data, width: size, height: size });
+  if (converted) sample.putImageData(new ImageData(data, size, size), 0, 0);
   let left = size, top = size, right = -1, bottom = -1;
   let darkPixels = 0;
   for (let y = 0; y < size; y++) {
@@ -93,14 +96,15 @@ function alignedProduct(bitmap) {
   }
   const width = right - left + 1, height = bottom - top + 1;
   const hasContrast = width >= 12 && height >= 12 && darkPixels >= width * height * .04;
-  const bounds = hasContrast ? { x: left, y: top, width, height } : productBounds(bitmap);
-  const productWidth = hasContrast ? width * bitmap.width / size : bounds.width;
-  const productHeight = hasContrast ? height * bitmap.height / size : bounds.height;
+  const bounds = hasContrast ? { x: left, y: top, width, height } : productBounds(converted ? sample.canvas : bitmap);
+  const useSample = hasContrast || converted;
+  const productWidth = useSample ? bounds.width * bitmap.width / size : bounds.width;
+  const productHeight = useSample ? bounds.height * bitmap.height / size : bounds.height;
   const aligned = new OffscreenCanvas(80, 80).getContext("2d", { willReadFrequently: true });
   aligned.fillStyle = "white";
   aligned.fillRect(0, 0, 80, 80);
   aligned.imageSmoothingQuality = "high";
-  aligned.drawImage(hasContrast ? sample.canvas : bitmap, bounds.x, bounds.y, bounds.width, bounds.height, 3, 3, 74, 74);
+  aligned.drawImage(useSample ? sample.canvas : bitmap, bounds.x, bounds.y, bounds.width, bounds.height, 3, 3, 74, 74);
   return { pixels: aligned.getImageData(0, 0, 80, 80).data, ratio: productWidth / productHeight,
     area: productWidth * productHeight, hasContrast };
 }
@@ -112,7 +116,7 @@ async function photoFingerprint(url, signal) {
     const { data: backdrop, size, whiteBackdrop, blackBackdrop } = whitePhotoSample(bitmap);
     const convertible = !whiteBackdrop && blackBackdrop && replaceBlackBackdrop({ data: backdrop, width: size, height: size });
     const backdropStatus = photoBackdropStatus({ whiteBackdrop, convertible });
-    const aligned = alignedProduct(bitmap);
+    const aligned = alignedProduct(bitmap, convertible);
     // Keep memory bounded for exceptionally large images.
     if (width * height > 16_000_000) {
       return { width, height, aligned, format, backdropStatus, exact: "file:" + await sha256(bytes) };
@@ -269,7 +273,9 @@ export async function deduplicateGallery(gallery, signal) {
     const group = groups.find((entry) => entry.url === image.url ||
       (original && entry.fingerprint && documentedOriginals.get(entry.input) === original) ||
       (!keepAuditedSimilarViews(gallery.auditSku, entry.input, image.input) &&
-        samePhotoVersion(entry.fingerprint, image.fingerprint, allowMousepadTopView)));
+        (samePhotoVersion(entry.fingerprint, image.fingerprint, allowMousepadTopView) ||
+          (!image.fingerprint && URL.canParse(entry.url) && URL.canParse(image.url) &&
+            imageIdentity(new URL(entry.url)) === imageIdentity(new URL(image.url))))));
     if (group) {
       group.index = Math.min(group.index, image.index);
       if (image.input !== group.url) duplicates.set(image.input, group.url);
