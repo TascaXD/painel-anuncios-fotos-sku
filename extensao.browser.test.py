@@ -505,7 +505,28 @@ async def main():
                     assert real_photos["58390"]["status"] == "Fundo fora do padrão" and real_photos["58390"]["original"], real_photos
                     assert 2 in real_photos["58584"]["visible"] and 3 not in real_photos["58584"]["visible"], real_photos
                     print("Auditoria local: ", json.dumps(real_photos, ensure_ascii=False))
-                print("Chromium: aprovação, descarga em lote, 403, nova fonte, variante errada, imagem genérica e URLs de variantes validados.")
+                await page.evaluate("""async photo => {
+                  await chrome.storage.local.set({ fotosPorSku: { queue: [{
+                    sku: "49371", title: "Pilha Vinik AA C/4 VP2AB4A", vendor: "Vinik", searchVersion: 41,
+                    gallery: { url: "https://www.amazon.com.br/dp/B000000001", title: "Pilha Vinik VP2AB4A",
+                      source: "Amazon", validationVersion: 19, photoDeduplicationVersion: 7, photos: [photo],
+                      photoDiagnostics: [{url: photo, status: "Exibida", width: 1000, height: 1000}] },
+                    candidates: [
+                      {url:"https://www.amazon.com.br/dp/B000000002", title:"Vinik Pilha AA C/2 VP2AB2A",
+                        source:"Amazon", review:true, stage:"Rejeitada", reason:"A página não confirma a referência do produto."},
+                      {url:"https://www.amazon.com.br/dp/B000000003", title:"Vinik Pilha AA C/4 VP2AB4A",
+                        source:"Amazon", review:true, stage:"Rejeitada", reason:"A fonte não forneceu fotos utilizáveis com fundo branco."}
+                    ]
+                  }] } });
+                }""", photo)
+                await page.reload()
+                await expect(page.locator("summary").filter(has_text="Detalhes das fotos")).to_have_count(1)
+                assert "arquivos conferidos" not in await page.locator("body").inner_text()
+                await page.get_by_role("button", name="Substituir fonte", exact=True).click()
+                await expect(page.locator("#alternatives")).to_contain_text("4 pilhas (VP2AB4A). Este anúncio é de 2 pilhas")
+                await expect(page.locator("#alternatives")).to_contain_text("Não foi possível deixar o fundo branco automaticamente")
+                assert "Referência a conferir" not in await page.locator("#alternatives").inner_text()
+                print("Chromium: fluxos de fotos e mensagens simplificadas validados.")
             finally:
                 await browser.close()
 

@@ -1,7 +1,7 @@
 import { lookupPublicSku } from "./syma-catalog.js";
 import { auditedPhotoNotes, auditedPhotoSku, isAuditedWrongPhoto, photoIdentityReview } from "./photo-audit.js";
 import { applyCatalog, assignTitle, buildCatalog, mergeCatalogs } from "./catalogo.js";
-import { includesReference, isVinikHub, poweraPartFamily, poweraPartNumber, productReference, sameBarcode, searchBarcode, searchPhrase, variantConflict } from "./matching.js";
+import { checkPhotoVariant, includesReference, isVinikHub, poweraPartFamily, poweraPartNumber, productReference, sameBarcode, searchBarcode, searchPhrase, variantConflict } from "./matching.js";
 import { catalogWarnings, confirmPartNumbers, extractProductGallery, findSources, discoverMoreSources, identify, imageIdentity, loadGallery, taiffGlossOtherColor, validateGallery } from "./sources.js";
 import { chooseGallery, deduplicateGallery, galleryConfidence, minimumPhotoSize, photoDeduplicationVersion, photoResolution } from "./gallery-quality.js";
 import { downloadPhoto, photoPreview, toJpeg } from "./photos.js";
@@ -415,7 +415,7 @@ function renderGallery(body, item, job, evidence) {
   if (gallery.photoDiagnostics?.length) {
     const details = node("details", "", "photo-diagnostics");
     const counts = gallery.photoDiagnostics;
-    details.append(node("summary", `${gallery.photos.length} fotos exibidas de ${counts.length} arquivos conferidos`));
+    details.append(node("summary", "Detalhes das fotos"));
     const list = node("ul");
     for (const [index, photo] of counts.entries()) {
       const file = new URL(photo.url).pathname.split("/").at(-1);
@@ -823,12 +823,7 @@ async function searchItem(item, job) {
     item.candidates = [...alternatives.values()];
     setGallery(item, combined);
     item.searchVersion = searchVersion;
-    const counts = [...alternatives.values()];
-    const reasons = [
-      blockedSources.size && "Algumas fontes bloquearam a consulta.",
-      counts.some(candidate => candidate.stage === "Pendente") && "Há variantes pendentes em Substituir fonte.",
-      combined.photoDiagnostics?.some(photo => photo.status === "Fundo fora do padrão") && "Algumas imagens foram rejeitadas pelo fundo."
-    ].filter(Boolean);
+    const reasons = [];
     if (job.supplement) reasons.unshift(combined.photos.some(url => !previous?.photos.includes(url)) ?
       "Novos ângulos da variante adicionados." : "Nenhum novo ângulo confirmado.");
     statusBySku.set(item.sku, reasons.join(" "));
@@ -940,7 +935,10 @@ function renderAlternatives(item) {
       thumbnail.loading = "lazy";
       from.append(thumbnail);
     }
-    from.append(external(option.title || option.url, option.url), node("p", [option.source, option.entryReason || "Busca inicial", option.stage, option.reason].filter(Boolean).join(" · "),
+    const reason = checkPhotoVariant(item, option).conflict ||
+      (option.reason === "A fonte não forneceu fotos utilizáveis com fundo branco."
+        ? "Não foi possível deixar o fundo branco automaticamente. Escolha outra foto." : option.reason);
+    from.append(external(option.title || option.url, option.url), node("p", [option.source, option.review && reason].filter(Boolean).join(" · "),
       option.review ? "subtle warning" : "subtle"));
     row.append(from);
     if (!["Bloqueada", "Sem galeria"].includes(option.stage) &&

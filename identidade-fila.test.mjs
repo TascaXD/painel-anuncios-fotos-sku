@@ -20,6 +20,14 @@ test("taxa de transferência não é capacidade e VRAM divergente continua bloqu
   assert.equal(capacityAssessment("Placa de vídeo 12GB RTX 3060", "RTX 3060 8GB GDDR6").conflict, true);
 });
 
+test("pilhas Vinik distinguem duas e quatro unidades com motivo explícito", () => {
+  const item = { title: "Pilha Vinik AA C/4 VP2AB4A", vendor: "Vinik" };
+  const other = { title: "Vinik Pilha Alcalina AA Blister C/2 - VP2AB2A" };
+  assert.match(checkPhotoVariant(item, other).conflict, /4 pilhas.*2 pilhas/);
+  assert.equal(variantConflict(item.title, other.title), true);
+  assert.equal(checkPhotoVariant(item, { title: "Vinik Pilha AA C/4 VP2AB4A" }).conflict, undefined);
+});
+
 const cases = [
   ["58756", "Round5", "COOLER FAN ROUND5 JETTA REVERSE BLACK 120MM",
     "FAN ROUND5 NORDWIND PWM ARGB 120MM BOX (Forward Black)",

@@ -27,6 +27,9 @@ const round5Direction = /\b(reverse|rv|forward|foward|fw)\b/g;
 function specificVariantConflict(expected, actual, requireEvidence = false) {
   const wanted = normalize(expected);
   const offered = normalize(actual);
+  const batteryPack = value => value.match(/\bvp2ab([24])a\b/i)?.[1];
+  if (batteryPack(wanted) && batteryPack(offered) && batteryPack(wanted) !== batteryPack(offered))
+    return `O cadastro pede ${batteryPack(wanted)} pilhas (VP2AB${batteryPack(wanted)}A). Este anúncio é de ${batteryPack(offered)} pilhas (VP2AB${batteryPack(offered)}A).`;
   const match = (value, expression) => [...new Set([...value.matchAll(expression)].map((result) => result[1]))];
   const differs = (first, second) => first.length === 1 &&
     ((second.length > 0 && (second.length !== 1 || second[0] !== first[0])) || (requireEvidence && !second.length));

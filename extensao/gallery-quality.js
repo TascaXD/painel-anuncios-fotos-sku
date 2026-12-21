@@ -425,8 +425,10 @@ export async function chooseGallery(galleries, signal, catalogPhotos = [], { pre
   for (const { gallery, eligible } of measured) {
     if (!gallery.photos.length) {
       const failed = gallery.photoDiagnostics?.some(photo => photo.status === "Falha ao carregar imagem");
-      onUnavailable?.(gallery.url, failed ? "A página abriu, mas falhou ao carregar uma ou mais imagens da galeria." :
-        "A fonte não forneceu fotos utilizáveis com fundo branco.");
+      const background = gallery.photoDiagnostics?.some(photo => photo.status === "Fundo fora do padrão");
+      onUnavailable?.(gallery.url, failed ? "Não foi possível carregar as fotos. Tente novamente." :
+        background ? "Não foi possível deixar o fundo branco automaticamente. Escolha outra foto." :
+        "As fotos são pequenas demais. Escolha uma fonte com imagens de pelo menos 400 px.");
     }
     else if (!eligible) onUnavailable?.(gallery.url, "As fotos não confirmam a variante do cadastro.");
   }
