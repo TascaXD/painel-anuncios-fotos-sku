@@ -4,6 +4,17 @@ Conjunto de ferramentas locais para acelerar o cadastro, revisão e padronizaç�
 
 > **Origem:** a extensão **Fotos por SKU** evoluiu a partir da [extensao-webp-para-jpg](https://github.com/TascaXD/extensao-webp-para-jpg) (conversão unitária de WEBP para JPG no clique direito).
 
+## Prévia
+
+![Painel de anúncios](docs/screenshots/painel-anuncios.png)
+
+<details>
+<summary>Ver mais telas (Extensão Fotos por SKU)</summary>
+
+![Extensão Fotos por SKU](docs/screenshots/fotos-por-sku.png)
+
+</details>
+
 ## O que tem neste projeto
 - **`Painel-de-anuncios.html` / `painel-local.cjs`:** painel local para organizar lotes de anúncios (3 a 5 SKUs por grupo), revisar textos gerados e copiar campos validados.
 - **`extensao/` (Fotos por SKU — Manifest V3):** extensão para Chrome/Opera que busca, confere e baixa imagens em lote por SKU.
