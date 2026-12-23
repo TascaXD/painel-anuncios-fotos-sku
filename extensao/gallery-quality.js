@@ -5,7 +5,6 @@ import { auditedPhotoDuplicate, keepAuditedSimilarViews } from "./photo-audit.js
 
 export { minimumPhotoSize };
 export const photoDeduplicationVersion = 7;
-const extensiveGalleryWarning = "Galeria extensa (> 8 fotos): confira se não há mistura de modelos/variantes.";
 
 export function photoResolution(width, height) {
   const side = Math.max(width, height);
@@ -15,7 +14,6 @@ export function photoResolution(width, height) {
 }
 
 export function galleryQualityReview(photos, diagnostics) {
-  if (photos.length > 8) return extensiveGalleryWarning;
   const visible = new Set(photos);
   const low = diagnostics.filter(photo => visible.has(photo.url) && photo.width && photo.height &&
     Math.max(photo.width, photo.height) < 600);

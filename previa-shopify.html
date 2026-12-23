@@ -10,18 +10,30 @@ header {background:#103740;color:white;padding:24px max(5vw,16px)}
 h1 {margin:0;font-size:26px}
 header p {color:#b5e0dc;margin:6px 0 0}
 input {padding:12px;border:1px solid #bacace;border-radius:8px;width:min(100%,390px);font:inherit}
-nav {position:sticky;top:0;background:#f1f4f6;padding:16px 0;z-index:1}
-main {width:90%;max-width:1200px;margin:auto}
-article {display:flex;align-items:center;gap:24px;padding:20px;background:white;border:1px solid #dbe3e6;border-radius:14px;margin-bottom:14px}
-h2 {font-size:17px;margin:8px 0 16px}
+nav {position:sticky;top:0;background:#f1f4f6;padding:16px 0;z-index:2;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+main {width:90%;max-width:1200px;margin:auto;padding-bottom:40px}
+article {display:flex;align-items:flex-start;gap:24px;padding:20px;background:white;border:1px solid #dbe3e6;border-radius:14px;margin-bottom:14px}
+article.reordered {border-color:#088673;box-shadow:0 0 0 2px #08867322}
+h2 {font-size:17px;margin:8px 0 12px}
 strong {color:#007367}
 button {cursor:zoom-in;border:1px solid #dbe3e6;background:white;border-radius:10px;padding:5px;color:#006b63;font-weight:600}
-img {display:block;width:82px;max-width:100%}
-.cover {border:2px solid #088673;flex:none;padding:10px}
+img {display:block;width:82px;max-width:100%;pointer-events:none}
+.cover {border:2px solid #088673;flex:none;padding:10px;border-radius:12px;background:#f7fbfa;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:grab}
 .cover img {width:175px}
-section {display:flex;gap:8px;flex-wrap:wrap}
+.cover .badge {font-size:13px;font-weight:700;color:#006b63}
+.photo-item {display:flex;flex-direction:column;align-items:center;gap:4px;border:1px solid #dbe3e6;border-radius:10px;padding:5px;background:white;cursor:grab;transition:border-color .15s,background .15s,opacity .15s}
+.photo-item:active,.cover:active {cursor:grabbing}
+.photo-item.dragging,.cover.dragging {opacity:.45}
+.photo-item.drop-target,.cover.drop-target {border:2px dashed #088673;background:#e4f5f2}
+.photo-item button.thumb-btn {border:none;padding:0;background:transparent}
+.cover button.thumb-btn {border:none;padding:0;background:transparent}
+.set-cover {cursor:pointer;font-size:11px;padding:3px 6px;border-radius:6px;border:1px solid #c7d5d8;background:#f4f7f8;color:#27474e;font-weight:600;line-height:1.15;text-align:center}
+.set-cover:hover {border-color:#088673;background:#088673;color:white}
+.hint {font-size:12px;color:#526d74;margin:8px 0 0}
+.tag-changed {display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;background:#088673;color:white;font-size:12px;font-weight:600}
+section {display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 dialog {padding:8px;border:none;border-radius:12px;max-width:94vw}
-dialog img {width:min(85vh,88vw);cursor:zoom-out}
+dialog img {width:min(85vh,88vw);cursor:zoom-out;pointer-events:auto}
 dialog::backdrop {background:#082029bf}
 @media(max-width:620px){article{flex-direction:column;align-items:start}.cover img{width:140px}}
 </style>
@@ -33,38 +45,159 @@ const rows = __GALERIAS__;
 const zoom = document.querySelector('dialog');
 zoom.onclick = () => zoom.close();
 const summary = document.querySelector('#summary');
-summary.textContent = rows.length + ' produtos · ' + rows.flatMap(row => row.photos).length + ' fotos · Prévia local';
-function photo(data, cover) {
-  const button = document.createElement('button');
+
+function aplicarOrdemSalva(row) {
+  try {
+    const raw = localStorage.getItem('ordem:' + row.sku);
+    if (!raw) return false;
+    const shas = JSON.parse(raw);
+    if (!Array.isArray(shas) || !shas.length) return false;
+    const mapa = new Map(row.photos.map(p => [p.sha, p]));
+    const nova = [];
+    for (const sha of shas) {
+      if (mapa.has(sha)) {
+        nova.push(mapa.get(sha));
+        mapa.delete(sha);
+      }
+    }
+    for (const resto of mapa.values()) nova.push(resto);
+    if (nova.length === row.photos.length) {
+      const mudou = nova.some((p, i) => p.sha !== row.photos[i].sha);
+      row.photos = nova;
+      return mudou;
+    }
+  } catch {}
+  return false;
+}
+
+function salvarOrdem(row) {
+  try {
+    localStorage.setItem('ordem:' + row.sku, JSON.stringify(row.photos.map(p => p.sha)));
+  } catch {}
+}
+
+let dragCtx = null;
+
+function createPhotoNode(row, data, index, onReorder) {
+  const isCover = index === 0;
+  const wrap = document.createElement('div');
+  wrap.className = isCover ? 'cover' : 'photo-item';
+  wrap.draggable = true;
+  wrap.title = 'Arraste para reordenar · Clique na imagem para ampliar';
+
+  const thumbBtn = document.createElement('button');
+  thumbBtn.type = 'button';
+  thumbBtn.className = 'thumb-btn';
   const img = new Image();
   img.src = data.src;
-  img.alt = button.title = data.name;
-  button.append(img);
-  if (cover) {
-    button.className = 'cover';
-    button.append('Principal');
-  }
-  button.onclick = () => {
+  img.alt = thumbBtn.title = data.name;
+  thumbBtn.append(img);
+  thumbBtn.onclick = e => {
+    e.stopPropagation();
     zoom.firstElementChild.src = img.src;
     zoom.showModal();
   };
-  return button;
+  wrap.append(thumbBtn);
+
+  if (isCover) {
+    const badge = document.createElement('span');
+    badge.className = 'badge';
+    badge.textContent = 'Principal';
+    wrap.append(badge);
+  } else {
+    const btnCapa = document.createElement('button');
+    btnCapa.type = 'button';
+    btnCapa.className = 'set-cover';
+    btnCapa.textContent = 'Usar como principal';
+    btnCapa.title = 'Mover esta foto para a posição Principal';
+    btnCapa.onclick = e => {
+      e.stopPropagation();
+      onReorder(index, 0);
+    };
+    wrap.append(btnCapa);
+  }
+
+  wrap.ondragstart = e => {
+    dragCtx = { sku: row.sku, from: index };
+    wrap.classList.add('dragging');
+    try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(index)); } catch {}
+  };
+  wrap.ondragend = () => {
+    dragCtx = null;
+    wrap.classList.remove('dragging');
+    for (const el of document.querySelectorAll('.drop-target')) el.classList.remove('drop-target');
+  };
+  wrap.ondragover = e => {
+    if (!dragCtx || dragCtx.sku !== row.sku || dragCtx.from === index) return;
+    e.preventDefault();
+    wrap.classList.add('drop-target');
+  };
+  wrap.ondragleave = () => wrap.classList.remove('drop-target');
+  wrap.ondrop = e => {
+    e.preventDefault();
+    wrap.classList.remove('drop-target');
+    if (!dragCtx || dragCtx.sku !== row.sku || dragCtx.from === index) return;
+    const from = dragCtx.from;
+    dragCtx = null;
+    onReorder(from, index);
+  };
+
+  return wrap;
 }
+
+const initialOrders = new Map(rows.map(r => [r.sku, r.photos.map(p => p.sha).join(',')]));
+for (const row of rows) {
+  row._reordered = aplicarOrdemSalva(row);
+}
+summary.textContent = rows.length + ' produtos · ' + rows.flatMap(row => row.photos).length + ' fotos · Arraste as fotos ou clique em "Capa"';
+
 for (const row of rows) {
   const card = document.createElement('article');
+  const coverSlot = document.createElement('div');
   const info = document.createElement('div');
+  const skuLine = document.createElement('div');
   const sku = document.createElement('strong');
+  const tag = document.createElement('span');
+  tag.className = 'tag-changed';
+  tag.textContent = 'Ordem alterada';
   const title = document.createElement('h2');
   const gallery = document.createElement('section');
-  sku.textContent = 'SKU ' + row.sku + ' · ' + row.photos.length + ' foto(s)';
-  title.textContent = row.title;
-  if (row.photos.length) card.append(photo(row.photos[0],true));
-  for (const item of row.photos.slice(1)) gallery.append(photo(item,false));
-  info.append(sku,title,gallery);
-  if (!row.reviewed) info.append('Revisar seleção automática');
-  card.append(info);
+  const hint = document.createElement('p');
+  hint.className = 'hint';
+  hint.textContent = row.reviewed ? '' : 'Revisar seleção automática · Arraste ou clique em "Capa" para escolher a principal';
+
+  skuLine.append(sku, tag);
+  info.append(skuLine, title, gallery);
+  if (hint.textContent) info.append(hint);
+  card.append(coverSlot, info);
   document.querySelector('#items').append(card);
+
+  const renderFotos = () => {
+    sku.textContent = 'SKU ' + row.sku + ' · ' + row.photos.length + ' foto(s)';
+    title.textContent = row.title;
+    const changed = row.photos.map(p => p.sha).join(',') !== initialOrders.get(row.sku);
+    tag.style.display = changed ? 'inline-block' : 'none';
+    card.classList.toggle('reordered', changed);
+    coverSlot.innerHTML = '';
+    gallery.innerHTML = '';
+    if (!row.photos.length) return;
+    const mover = (from, to) => {
+      if (from === to) return;
+      const [item] = row.photos.splice(from, 1);
+      row.photos.splice(to, 0, item);
+      salvarOrdem(row);
+      renderFotos();
+      const cb = info.querySelector('input[type="checkbox"]');
+      if (cb && !cb.disabled) cb.checked = true;
+    };
+    coverSlot.append(createPhotoNode(row, row.photos[0], 0, mover));
+    for (let i = 1; i < row.photos.length; i++) {
+      gallery.append(createPhotoNode(row, row.photos[i], i, mover));
+    }
+  };
+  renderFotos();
 }
+
 document.querySelector('input').oninput = event => {
   const term = event.target.value.trim().toLowerCase();
   for (const card of document.querySelectorAll('article'))

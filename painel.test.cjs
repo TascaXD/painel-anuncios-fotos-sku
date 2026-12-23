@@ -6,7 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const { setTimeout: delay } = require('node:timers/promises');
-const { createPanelHandler } = require('./painel-local.cjs');
+const { createPanelHandler, lookupPublicSku } = require('./painel-local.cjs');
 const { validarGrupoTexto } = require('./validador-anuncio.cjs');
 
 const host = '127.0.0.1:4196';
@@ -38,7 +38,7 @@ async function fixture(t, runCli = async () => ({ stderr: '' })) {
   const catalogPath = path.join(root, 'catalogo.csv');
   const outputFolder = path.join(root, 'pedidos');
   await fs.mkdir(outputFolder);
-  const options = { catalogPath, outputFolder, runCli, openConversation() {}, token: 'teste' };
+  const options = { catalogPath, outputFolder, runCli, openConversation() {}, token: 'teste', lookupSku: null };
   const handler = createPanelHandler(options);
   const api = (method, url, data) => call(handler, method, url, data);
   const writeCatalog = rows => fs.writeFile(catalogPath, [header, ...rows].join('\n'));
@@ -134,19 +134,17 @@ test('distingue Handles, deduplica variantes repetidas e lê o título em qualqu
   assert.equal(second.body.issues[0].candidates.length, 2);
 });
 
-test('só envia após aprovação e mostra as opções ambíguas na prévia', async t => {
+test('envia direto em 1 clique e exibe opções ambíguas quando houver pendências', async t => {
   let sends = 0;
   const { api, writeCatalog } = await fixture(t, async () => { sends++; return { stderr: '' }; });
   await writeCatalog(['alfa,Produto,101,000101', 'beta,Produto,101,000101', 'gama,Único,102,000102']);
   const front = await browser(api);
   front.node('#sku-input').value = '101\n102';
   await front.node('#sku-form').events.submit({ preventDefault() {} });
-  assert.equal(sends, 0);
-  const issue = front.node('#preview-records').children[1];
+  assert.equal(sends, 1);
+  const issue = front.node('#preview-records').children[0];
   assert.match(issue.children[0].children[0].textContent, /Handle: alfa/);
   assert.match(issue.children[0].children[1].textContent, /Handle: beta/);
-  await front.node('#queue-button').events.click();
-  assert.equal(sends, 1);
   await eventually(() => front.timers.length === 1);
   assert.ok(front.store.get('syma-anuncios-lote'));
 });
@@ -540,4 +538,72 @@ test('B6: trata body null como 400, payload > 2MB como 413 e /health?x=1 como 20
   const health = await api('GET', '/health?x=1');
   assert.equal(health.status, 200);
   assert.equal(health.body.app, 'painel-anuncios-syma');
+});
+
+function mockJsonResponse(data, { status = 200, contentType = 'application/json' } = {}) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: { get: name => name.toLowerCase() === 'content-type' ? contentType : null },
+    async text() { return JSON.stringify(data); }
+  };
+}
+
+test('fallback público da loja resolve SKU ausente no CSV, detecta ambiguidade e trata falha sem quebrar o lote', async t => {
+  const { options, outputFolder } = await fixture(t, null);
+  const fetchMock = async url => {
+    if (url.includes('q=9991')) {
+      return mockJsonResponse({ resources: { results: { products: [{ handle: 'cooler-9991' }] } } });
+    }
+    if (url.endsWith('/products/cooler-9991.js')) {
+      return mockJsonResponse({
+        handle: 'cooler-9991',
+        title: ' Cooler Round5 Jetta 9991 ',
+        variants: [{ id: 1, sku: '9991', barcode: '7890000009991', public_title: 'Preto' }]
+      }, { contentType: 'text/javascript' });
+    }
+    if (url.includes('q=9992')) {
+      return mockJsonResponse({ resources: { results: { products: [{ handle: 'dup-a' }, { handle: 'dup-b' }] } } });
+    }
+    if (url.endsWith('/products/dup-a.js')) {
+      return mockJsonResponse({ handle: 'dup-a', title: 'Produto A', variants: [{ id: 11, sku: '9992', barcode: '', public_title: 'Default Title' }] });
+    }
+    if (url.endsWith('/products/dup-b.js')) {
+      return mockJsonResponse({ handle: 'dup-b', title: 'Produto B', variants: [{ id: 12, sku: '9992', barcode: '', public_title: 'Default Title' }] });
+    }
+    if (url.includes('q=9993')) {
+      return mockJsonResponse({ resources: { results: { products: [] } } });
+    }
+    if (url.includes('q=9994')) {
+      return mockJsonResponse({}, { status: 503 });
+    }
+    return mockJsonResponse({}, { status: 404 });
+  };
+
+  const handler = createPanelHandler({
+    ...options,
+    lookupSku: sku => lookupPublicSku(sku, { fetchImpl: fetchMock })
+  });
+  const api = (method, url, data) => call(handler, method, url, data);
+  const input = ['101', '9991', '9992', '9993', '9994'];
+  const preview = await api('POST', '/preview', { skus: input });
+  assert.equal(preview.status, 200);
+  assert.deepEqual(preview.body.records.map(r => r.sku), ['101', '9991']);
+  assert.equal(preview.body.records[1].source, 'syma-publico');
+  assert.equal(preview.body.records[1].title, 'Cooler Round5 Jetta 9991');
+  assert.equal(preview.body.records[1].barcode, '7890000009991');
+  assert.deepEqual(preview.body.records[1].options, ['Preto']);
+
+  const bySku = Object.fromEntries(preview.body.issues.map(i => [i.sku, i]));
+  assert.equal(bySku['9992'].reason, 'Mais de uma variante encontrada na loja');
+  assert.equal(bySku['9992'].candidates.length, 2);
+  assert.equal(bySku['9993'].reason, 'Não encontrado no CSV nem na loja');
+  assert.equal(bySku['9994'].reason, 'Não encontrado no CSV (consulta à loja falhou)');
+
+  const attemptId = randomUUID();
+  const queued = await api('POST', '/queue', { skus: input, approval: preview.body.approval, attemptId });
+  assert.equal(queued.status, 202);
+  const job = JSON.parse(await fs.readFile(path.join(outputFolder, attemptId, 'pedido.json'), 'utf8'));
+  assert.equal(job.total, 2);
+  assert.equal(job.groups[0].records[1].source, 'syma-publico');
 });

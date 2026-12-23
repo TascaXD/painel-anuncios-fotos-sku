@@ -92,6 +92,150 @@ async function catalogRecords(skus, catalogPath) {
   return { records: found, issues };
 }
 
+const storefront = 'https://www.syma.com.br';
+const MAX_STOREFRONT_BYTES = 512 * 1024;
+const STOREFRONT_TIMEOUT_MS = 6500;
+const STOREFRONT_CONCURRENCY = 4;
+
+async function readLimitedJson(url, signal, fetchImpl) {
+  const response = await fetchImpl(url, { credentials: 'omit', headers: { Accept: 'application/json' }, signal });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error('A consulta pública da loja respondeu com HTTP ' + response.status + '.');
+  const contentType = response.headers.get('content-type')?.split(';')[0].trim();
+  if (contentType !== 'application/json' && !(contentType === 'text/javascript' && new URL(url).pathname.endsWith('.js'))) {
+    throw new Error('A consulta pública da loja não retornou dados do catálogo.');
+  }
+  const reader = response.body?.getReader?.();
+  if (!reader) {
+    const text = await response.text();
+    if (Buffer.byteLength(text, 'utf8') > MAX_STOREFRONT_BYTES) {
+      throw new Error('O cadastro público excede o limite de tamanho.');
+    }
+    return JSON.parse(text);
+  }
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    signal?.throwIfAborted();
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_STOREFRONT_BYTES) {
+      await reader.cancel().catch(() => {});
+      throw new Error('O cadastro público excede o limite de tamanho.');
+    }
+    chunks.push(Buffer.from(value));
+  }
+  return JSON.parse(Buffer.concat(chunks, total).toString('utf8'));
+}
+
+async function lookupPublicSku(sku, { fetchImpl = fetch, signal = null } = {}) {
+  const deadline = AbortSignal.timeout(STOREFRONT_TIMEOUT_MS);
+  const request = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  const query = new URLSearchParams({
+    q: sku,
+    'resources[type]': 'product',
+    'resources[limit]': '4',
+    'resources[options][fields]': 'variants.sku',
+    'resources[options][unavailable_products]': 'show'
+  });
+  const validHandle = handle => typeof handle === 'string' && /^[a-z0-9][a-z0-9-]*$/i.test(handle);
+  const pages = new Map();
+  const load = handle => {
+    if (!pages.has(handle)) {
+      pages.set(handle, readLimitedJson(storefront + '/products/' + handle + '.js', request, fetchImpl)
+        .then(product => ({ product }), error => ({ error })));
+    }
+    return pages.get(handle);
+  };
+  const suggestion = await readLimitedJson(storefront + '/search/suggest.json?' + query, request, fetchImpl)
+    .then(results => ({ results }), error => ({ error }));
+  const suggestions = suggestion.results?.resources?.results?.products;
+  if (Array.isArray(suggestions)) {
+    for (const { handle } of suggestions.slice(0, 4)) if (validHandle(handle)) load(handle);
+  }
+  const replies = await Promise.all(pages.values());
+  signal?.throwIfAborted();
+  const matches = replies.map(({ product }) => product)
+    .filter(product => product && Array.isArray(product.variants) && typeof product.title === 'string')
+    .flatMap(product => product.variants
+      .filter(variant => String(variant.sku || '').trim() === sku)
+      .map(variant => ({ product, variant })));
+  const exact = matches.filter(({ variant }, index) => !variant.id ||
+    matches.findIndex(match => match.variant.id === variant.id) === index);
+  const error = suggestion.error || replies.find(reply => reply.error)?.error;
+  if (!exact.length && error) throw error;
+  if (!exact.length) return { status: 'not_found' };
+  if (exact.length > 1) {
+    return {
+      status: 'ambiguous',
+      candidates: exact.map(({ product, variant }) => ({
+        sku,
+        handle: product.handle || '',
+        title: product.title.trim(),
+        barcode: String(variant.barcode || '').trim(),
+        options: variant.public_title && variant.public_title !== 'Default Title' ? [variant.public_title] : []
+      }))
+    };
+  }
+  const [{ product, variant }] = exact;
+  const title = product.title.trim();
+  if (!title) return { status: 'not_found' };
+  return {
+    status: 'found',
+    record: {
+      sku,
+      handle: product.handle || '',
+      title,
+      barcode: String(variant.barcode || '').trim(),
+      options: variant.public_title && variant.public_title !== 'Default Title' ? [variant.public_title] : [],
+      source: 'syma-publico'
+    }
+  };
+}
+
+async function catalogRecordsWithFallback(skus, catalogPath, lookupSku) {
+  const catalog = await catalogRecords(skus, catalogPath);
+  if (!lookupSku || !catalog.issues.some(issue => issue.reason === 'Não encontrado no CSV')) {
+    return catalog;
+  }
+  const missing = catalog.issues.filter(issue => issue.reason === 'Não encontrado no CSV');
+  const results = new Map();
+  let nextIndex = 0;
+  const worker = async () => {
+    while (nextIndex < missing.length) {
+      const issue = missing[nextIndex++];
+      try {
+        results.set(issue.sku, await lookupSku(issue.sku));
+      } catch {
+        results.set(issue.sku, { status: 'error' });
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(STOREFRONT_CONCURRENCY, missing.length) }, worker));
+
+  const foundBySku = new Map(catalog.records.map(record => [record.sku, record]));
+  const nextIssues = [];
+  for (const issue of catalog.issues) {
+    if (issue.reason !== 'Não encontrado no CSV') {
+      nextIssues.push(issue);
+      continue;
+    }
+    const outcome = results.get(issue.sku);
+    if (outcome?.status === 'found' && outcome.record?.title) {
+      foundBySku.set(issue.sku, outcome.record);
+    } else if (outcome?.status === 'ambiguous') {
+      nextIssues.push({ sku: issue.sku, reason: 'Mais de uma variante encontrada na loja', candidates: outcome.candidates });
+    } else if (outcome?.status === 'error') {
+      nextIssues.push({ sku: issue.sku, reason: 'Não encontrado no CSV (consulta à loja falhou)' });
+    } else {
+      nextIssues.push({ sku: issue.sku, reason: 'Não encontrado no CSV nem na loja' });
+    }
+  }
+  const records = skus.map(sku => foundBySku.get(sku)).filter(Boolean);
+  return { records, issues: nextIssues };
+}
+
 function makeGroups(records) {
   const groups = [];
   for (let offset = 0; offset < records.length;) {
@@ -177,7 +321,7 @@ async function submitJob(panel, id, submission) {
     return { status: 200, data: { id, dispatch: dispatchInfo(existing, folder, false) } };
   }
 
-  const catalog = await catalogRecords(submission.skus, panel.catalogPath);
+  const catalog = await catalogRecordsWithFallback(submission.skus, panel.catalogPath, panel.lookupSku);
   if (submission.approval !== fingerprint(catalog)) {
     return { status: 409, data: { error: 'O catálogo mudou. Confira o lote novamente antes de enviar.' } };
   }
@@ -220,9 +364,9 @@ function fingerprint(catalog) {
 
 function createPanelHandler({
   catalogPath = defaultCatalogPath, outputFolder = defaultOutputFolder, runCli = null,
-  openConversation = null, token = auth
+  openConversation = null, token = auth, lookupSku = lookupPublicSku
 } = {}) {
-  const panel = { catalogPath, outputFolder, runCli, openConversation, token, submissions: new Map() };
+  const panel = { catalogPath, outputFolder, runCli, openConversation, token, lookupSku, submissions: new Map() };
   return (req, res) => handle(req, res, panel);
 }
 
@@ -267,7 +411,7 @@ async function handle(req, res, panel) {
         return reply(res, 400, { error: 'Informe SKUs válidos, sem repetir.' });
       }
       if (pathname === '/preview') {
-        const catalog = await catalogRecords(skus, panel.catalogPath);
+        const catalog = await catalogRecordsWithFallback(skus, panel.catalogPath, panel.lookupSku);
         return reply(res, 200, { ...catalog, approval: fingerprint(catalog) });
       }
       if (typeof attemptId !== 'string' || !uuid.test(attemptId) || typeof approval !== 'string') {
@@ -378,4 +522,4 @@ function startPanel() {
 }
 
 if (require.main === module) startPanel();
-module.exports = { createPanelHandler };
+module.exports = { createPanelHandler, lookupPublicSku, catalogRecordsWithFallback };

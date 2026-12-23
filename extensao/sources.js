@@ -247,6 +247,7 @@ const reviewedTitles = {
   "7898742251643": [/round5/i, /R5-WC-EURUS-240B-2230\b/i, /240mm/i, /black|preto/i],
   "7898742251582": [/round5/i, /R5-WC-ZEPHYRO-360B-2224\b/i, /360mm/i, /black|preto/i],
   "7898742251414": [/round5/i, /R5-SIROCO-FW-B-2205\b/i, /120mm/i],
+  "7898742251735": [/round5/i, /jetta/i, /R5-JETTA-FW-W-2239\b/i, /120\s*mm/i, /branco|white/i],
   "730BT": [/\bjbl\b/i, /tune\s*730bt\b/i, /JBLT730BTBLKBR\b/i, /preto/i],
   "DS-2CD1041G2-LIU": [/hikvision/i, /DS-2CD1041G2-LIU\b/i, /2[.,]8\s*mm/i],
   "7908445435810": [/pilha/i, /\bAA\b/i, /C\/4/i, /VP2AB4A\b/i],
@@ -1439,6 +1440,7 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     .filter(code => !(reviewedTitle && (
       expectedCode === "730BT" && /^JBLT730BTBLKBR$/i.test(code) ||
       expectedCode === "SIROCO" && /^R5-SIROCO-FW-B-2205$/i.test(code) ||
+      expectedCode === "JETTA" && /^R5-JETTA-FW-W-2239$/i.test(code) ||
       expectedCode === "DS-2CD1041G2-LIU" && code === "311328060" ||
       /^R5-WC-/i.test(expectedCode) && /^(?:R5-WC-EURUS-240B-2230|R5-WC-ZEPHYRO-360B-2224)$/i.test(code) &&
         code.toUpperCase().startsWith(expectedCode) && includesReference(gallery.title, code))))

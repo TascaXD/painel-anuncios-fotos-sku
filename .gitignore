@@ -1,2 +1,14 @@
 Lotes de anúncios/
 Catalogo-Shopify-completo.csv
+config_local.json
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+__pycache__/
+*.pyc
+.venv/
+*.tmp
+*.log

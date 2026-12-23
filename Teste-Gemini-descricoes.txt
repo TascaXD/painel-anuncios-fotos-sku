@@ -1,0 +1,175 @@
+SKU 58045
+==========================================
+
+TÍTULO
+Gabinete Gamer MSI MAG FORGE 120A AIRFLOW Black
+
+DESCRIÇÃO RESUMIDA
+<p>O <strong>Gabinete Gamer MSI MAG FORGE 120A AIRFLOW Black</strong> é um modelo Mid-Tower na cor preta com painel frontal em malha (mesh) e lateral em vidro temperado, equipado de fábrica com 6 ventoinhas Auto-RGB de 120 mm e botão dedicado para controle da iluminação. Suporta placas-mãe ATX, Micro-ATX e Mini-ITX, placas de vídeo de até 330 mm, air coolers de até 160 mm e radiadores de até 240 mm no topo e na frente.</p>
+
+DESCRIÇÃO LONGA
+<h2>Gabinete Gamer MSI MAG FORGE 120A AIRFLOW Black</h2>
+
+<p>O <strong>Gabinete Gamer MSI MAG FORGE 120A AIRFLOW Black</strong> integra a linha MAG Series da MSI no formato Mid-Tower, combinando estrutura na cor preta, painel frontal em malha (mesh) para entrada livre de ar e painel lateral em vidro temperado para exibição dos componentes internos. O projeto conta ainda com filtro de poeira magnético na parte superior para facilitar a limpeza e a manutenção do sistema.</p>
+
+<p>Para refrigeração imediata, o gabinete já vem acompanhado de 6 ventoinhas Auto-RGB de 120 mm pré-instaladas — sendo 3 na parte frontal, 2 na superior e 1 na traseira — com capacidade total para até 8 ventoinhas no chassi. O painel frontal dispõe de um botão exclusivo LED On/Off que permite ligar ou desligar a iluminação das ventoinhas Auto-RGB com um único toque, além de duas portas USB 3.2 Gen 1 Tipo-A, botão Reset e conectores dedicados para áudio e microfone.</p>
+
+<p>Em compatibilidade interna, comporta placas-mãe nos padrões ATX, Micro-ATX e Mini-ITX com 7 slots de expansão, placas de vídeo de até 330 mm de comprimento, air coolers de CPU com até 160 mm de altura e fontes ATX de até 200 mm (sem a bandeja de HDD instalada). Para refrigeração líquida e armazenamento, aceita radiadores de até 240 mm nas posições frontal e superior, além de oferecer suporte flexível para até 5 unidades de armazenamento (3x SSD 2,5" e 2x baias híbridas 2,5"/3,5").</p>
+
+ESPECIFICAÇÕES TÉCNICAS
+<p><strong>Especificações técnicas:</strong></p>
+<ul>
+  <li><strong>Marca:</strong> MSI</li>
+  <li><strong>Linha:</strong> MAG Series</li>
+  <li><strong>Modelo:</strong> MAG FORGE 120A AIRFLOW</li>
+  <li><strong>Código de barras (EAN):</strong> 4711377121576</li>
+  <li><strong>Tipo de gabinete:</strong> Mid-Tower</li>
+  <li><strong>Cor:</strong> Preto (Black)</li>
+  <li><strong>Painéis:</strong> Painel frontal em malha (mesh) e lateral em vidro temperado</li>
+  <li><strong>Placas-mãe compatíveis:</strong> ATX, Micro-ATX, Mini-ITX</li>
+  <li><strong>Slots de expansão:</strong> 7</li>
+  <li><strong>Comprimento máximo da placa de vídeo (GPU):</strong> 330 mm</li>
+  <li><strong>Altura máxima do air cooler da CPU:</strong> 160 mm</li>
+  <li><strong>Comprimento máximo da fonte de alimentação (PSU):</strong> 200 mm (padrão ATX, sem bandeja de HDD 2,5"/3,5" instalada)</li>
+  <li><strong>Baias / Suporte de armazenamento:</strong> 3x 2,5" + 2x 2,5"/3,5"</li>
+  <li><strong>Ventoinhas pré-instaladas:</strong> 6 unidades Auto-RGB de 120 mm (Frontal: 3x 120 mm | Topo: 2x 120 mm | Traseira: 1x 120 mm)</li>
+  <li><strong>Suporte total de ventoinhas (até 8 unidades):</strong> Frontal: 3x 120 mm ou 2x 140 mm | Topo: 2x 120 mm ou 2x 140 mm | Traseira: 1x 120 mm | Cobertura da PSU: 2x 120 mm</li>
+  <li><strong>Suporte de radiadores (Water Cooler):</strong> Frontal: 120 / 140 / 240 mm | Topo: 120 / 240 mm | Traseira: 120 mm</li>
+  <li><strong>Conectividade do painel frontal (E/S):</strong> 2x USB 3.2 Gen 1 Tipo-A, 1x Áudio, 1x Microfone, 1x botão LED On/Off, 1x botão Reset</li>
+  <li><strong>Filtro de poeira:</strong> Filtro magnético superior</li>
+  <li><strong>Dimensões (P x L x A):</strong> 411,6 x 210 x 498 mm</li>
+  <li><strong>Peso líquido:</strong> 6,0 kg</li>
+  <li><strong>Peso bruto:</strong> 6,96 kg</li>
+</ul>
+
+<p><strong>Itens inclusos:</strong></p>
+<ul>
+  <li>1x Gabinete Gamer MSI MAG FORGE 120A AIRFLOW Black</li>
+  <li>6x Ventoinhas Auto-RGB de 120 mm (pré-instaladas)</li>
+</ul>
+
+OBS DO GEMINI
+- Fonte oficial consultada: https://www.msi.com/PC-Case/MAG-FORGE-120A-AIRFLOW/Specification e https://br.msi.com/PC-Case/MAG-FORGE-120A-AIRFLOW (com confirmação do EAN 4711377121576 associado ao modelo).
+- Divergência observada na documentação da própria MSI (omitida do anúncio): Na página de apresentação em português (br.msi.com) a MSI menciona "janela de vidro temperado de 4 mm", enquanto no datasheet PDF oficial do mesmo modelo (https://storage-asset.msi.com/datasheet/pcc/br/MAG-FORGE-120A-AIRFLOW.pdf) consta "3mm thick tempered glass". Por haver essa divergência interna entre 3 mm e 4 mm, omiti a espessura exata do vidro nas especificações e mantive apenas "vidro temperado". MSI
+- Itens inclusos: Como a ficha oficial não discrimina a quantidade de parafusos/abraçadeiras da caixa de acessórios, listei apenas o gabinete e as 6 ventoinhas Auto-RGB pré-instaladas confirmadas na tabela oficial. Cazasouq
+
+
+SKU 57110
+==========================================
+
+TÍTULO
+Mouse Gamer Logitech G305 LIGHTSPEED Sem Fio Branco 910-005290
+
+DESCRIÇÃO RESUMIDA
+<p>O <strong>Mouse Gamer Logitech G305 LIGHTSPEED Sem Fio Branco 910-005290</strong> é um mouse sem fio ultraleve de 99 gramas com a pilha instalada, equipado com sensor óptico HERO de 200 a 12.000 DPI (com suavização, aceleração e filtragem nulas) e tecnologia sem fio LIGHTSPEED de 1 ms. Conta com 6 botões programáveis com memória integrada para 1 perfil, armazenamento interno para o receptor nano USB e autonomia de até 250 horas no modo de desempenho com uma pilha AA.</p>
+
+DESCRIÇÃO LONGA
+<h2>Mouse Gamer Logitech G305 LIGHTSPEED Sem Fio Branco 910-005290</h2>
+
+<p>O <strong>Mouse Gamer Logitech G305 LIGHTSPEED Sem Fio Branco 910-005290</strong> foi projetado para oferecer desempenho competitivo sem fios em um formato compacto e leve de 99 gramas com a pilha instalada. Equipado com o sensor óptico HERO de última geração, entrega rastreamento preciso de 200 a 12.000 DPI com zero suavização, aceleração ou filtragem, suportando velocidades superiores a 400 IPS e aceleração máxima acima de 40G.</p>
+
+<p>Sua conexão sem fio utiliza a tecnologia LIGHTSPEED da Logitech G com taxa de transmissão USB de 1000 Hz (1 ms), garantindo resposta rápida e estável por meio do receptor nano USB. O mouse dispõe de 6 botões programáveis — incluindo tensionamento mecânico nos botões principais esquerdo e direito para cliques consistentes — e memória integrada para armazenar 1 perfil configurado pelo software Logitech G HUB.</p>
+
+<p>Graças à eficiência energética do sensor HERO, o G305 alcança até 250 horas de uso no modo de desempenho com uma pilha AA e conta com luz indicadora de bateria fraca (abaixo de 15%). Para facilitar o transporte em viagens ou torneios, possui compartimento interno embutido no próprio corpo do mouse para guardar o receptor nano USB com segurança.</p>
+
+ESPECIFICAÇÕES TÉCNICAS
+<p><strong>Especificações técnicas:</strong></p>
+<ul>
+  <li><strong>Marca:</strong> Logitech G</li>
+  <li><strong>Modelo:</strong> G305 LIGHTSPEED</li>
+  <li><strong>Part Number (SKU):</strong> 910-005290</li>
+  <li><strong>Código de barras (EAN / UPC):</strong> 097855137746</li>
+  <li><strong>Cor:</strong> Branco</li>
+  <li><strong>Sensor:</strong> Óptico HERO</li>
+  <li><strong>Resolução (DPI):</strong> 200 – 12.000 DPI (suavização, aceleração e filtragem nulas)</li>
+  <li><strong>Aceleração máxima:</strong> &gt; 40G</li>
+  <li><strong>Velocidade máxima:</strong> &gt; 400 IPS</li>
+  <li><strong>Taxa de transmissão sem fio (Polling Rate):</strong> 1000 Hz (1 ms)</li>
+  <li><strong>Microprocessador:</strong> ARM de 32 bits</li>
+  <li><strong>Tecnologia sem fio:</strong> LIGHTSPEED 2,4 GHz via receptor nano USB</li>
+  <li><strong>Botões:</strong> 6 botões programáveis (com tensionamento mecânico nos botões principais)</li>
+  <li><strong>Memória integrada:</strong> 1 perfil</li>
+  <li><strong>Durabilidade dos pés (base de PTFE):</strong> Alcance de 250 km</li>
+  <li><strong>Alimentação:</strong> 1x pilha AA</li>
+  <li><strong>Autonomia da bateria:</strong> Até 250 horas no modo de desempenho</li>
+  <li><strong>Software compatível:</strong> Logitech G HUB</li>
+  <li><strong>Requisitos de sistema:</strong> Porta USB 2.0 ou superior, Windows 7 ou posterior, macOS 10.13 ou posterior, ou ChromeOS (compatibilidade informada no lançamento)</li>
+  <li><strong>Dimensões (A x L x P):</strong> 116,6 x 62,15 x 38,2 mm</li>
+  <li><strong>Peso:</strong> 75 g sem pilha ou 99 g com pilha AA</li>
+</ul>
+
+<p><strong>Itens inclusos:</strong></p>
+<ul>
+  <li>1x Mouse Gamer Logitech G305 LIGHTSPEED Sem Fio Branco</li>
+  <li>1x Receptor nano USB LIGHTSPEED</li>
+  <li>1x Cabo extensor do receptor</li>
+  <li>1x Pilha AA</li>
+  <li>Documentação do usuário</li>
+</ul>
+
+OBS DO GEMINI
+- Fontes oficiais consultadas: https://www.logitechg.com/pt-br/shop/p/g305-lightspeed-wireless-gaming-mouse e loja oficial brasileira https://www.logitechstore.com.br/mouse-sem-fio-para-jogos-logitech-g305-lightspeed-id-1112-branco/ (confirmando o Part Number 910-005290 e o código de barras 097855137746 para a variação Branco).
+- Ajuste feito na ficha oficial: Na página brasileira da Logitech Store aparece um campo "Comprimento do cabo: 2,1 m" (referente ao comprimento do cabo extensor que vem na caixa, mas que pode confundir o comprador fazendo parecer que o mouse é com fio). Deixei fora da lista de dimensões do mouse para evitar dúvida e mantive o cabo extensor do receptor corretamente na seção Itens inclusos. Informações de garantia da página oficial foram removidas conforme o padrão. Logitech Store
+- Conferência do Codex: A ficha de suporte da Logitech informa 1 perfil na memória integrada, 75 g sem pilha, 99 g com pilha e até 250 horas no modo de desempenho. Ajustei esses dados e os requisitos de sistema no texto. https://support.logi.com/hc/en-us/articles/360023303254-G305-LIGHTSPEED-Wireless-Gaming-Mouse-Technical-Specifications
+
+
+SKU 43866
+==========================================
+
+TÍTULO
+Fone de Ouvido Bluetooth JBL Tune 520BT Branco
+
+DESCRIÇÃO RESUMIDA
+<p>O <strong>Fone de Ouvido Bluetooth JBL Tune 520BT Branco</strong> é um headphone on-ear sem fio e dobrável equipado com drivers dinâmicos de 33 mm, tecnologia JBL Pure Bass Sound e conexão Bluetooth 5.3 com suporte a múltiplos dispositivos. Oferece até 57 horas de bateria com recarga rápida via USB-C (5 minutos garantem 3 horas extras de música), microfone integrado com recurso Voice Aware para chamadas viva-voz e equalização personalizável pelo aplicativo JBL Headphones.</p>
+
+DESCRIÇÃO LONGA
+<h2>Fone de Ouvido Bluetooth JBL Tune 520BT Branco</h2>
+
+<p>O <strong>Fone de Ouvido Bluetooth JBL Tune 520BT Branco</strong> traz a assinatura sonora JBL Pure Bass em um formato on-ear (sobre a orelha) leve de 157 g, com almofadas macias, tiara acolchoada e estrutura dobrável que facilita o transporte em bolsas ou mochilas. Seus drivers dinâmicos de 33 mm entregam graves marcantes e resposta de frequência de 20 Hz a 20 kHz, com possibilidade de personalizar curvas de equalização e comandos de voz diretamente pelo aplicativo gratuito JBL Headphones.</p>
+
+<p>Equipado com Bluetooth 5.3, o modelo oferece transmissão sem fio estável e conta com conexão multiponto, permitindo alternar rapidamente entre dois dispositivos pareados — como passar de um vídeo no tablet para atender uma ligação no smartphone sem precisar reconectar. O microfone integrado com tecnologia Voice Aware permite ouvir a própria voz durante chamadas viva-voz, enquanto os botões físicos na concha controlam volume, faixas, ligações e assistentes de voz (Siri ou Google Assistente).</p>
+
+<p>Para uso prolongado ao longo da semana, sua bateria interna de íons de lítio proporciona até 57 horas de reprodução contínua com uma carga completa de 2 horas via cabo USB Tipo-C, contando ainda com carregamento rápido que garante até 3 horas adicionais de reprodução com apenas 5 minutos na tomada.</p>
+
+ESPECIFICAÇÕES TÉCNICAS
+<p><strong>Especificações técnicas:</strong></p>
+<ul>
+  <li><strong>Marca:</strong> JBL</li>
+  <li><strong>Modelo:</strong> Tune 520BT (JBLT520BTWHT)</li>
+  <li><strong>Código de barras (EAN):</strong> 6925281963667</li>
+  <li><strong>Cor:</strong> Branco</li>
+  <li><strong>Tipo / Design:</strong> Headphone On-Ear (sobre a orelha) sem fio e dobrável</li>
+  <li><strong>Driver:</strong> Driver dinâmico de 33 mm (1,3 pol.)</li>
+  <li><strong>Resposta de frequência dinâmica:</strong> 20 Hz – 20 kHz</li>
+  <li><strong>Sensibilidade do driver:</strong> 102 dB SPL a 1 kHz / 1 mW</li>
+  <li><strong>SPL máximo:</strong> 95 dB</li>
+  <li><strong>Impedância de entrada:</strong> 30 Ohms</li>
+  <li><strong>Microfone integrado:</strong> Sim, com recurso Voice Aware (sensibilidade: -29 dBV a 1 kHz/Pa)</li>
+  <li><strong>Versão do Bluetooth:</strong> 5.3</li>
+  <li><strong>Perfis Bluetooth:</strong> HFP 1.7.2, AVRCP 1.6.2, A2DP 1.3.2</li>
+  <li><strong>Faixa de frequência do transmissor Bluetooth:</strong> 2,4 GHz – 2,4835 GHz</li>
+  <li><strong>Modulação do transmissor Bluetooth:</strong> GFSK, π/4-DQPSK, 8-DPSK</li>
+  <li><strong>Potência de emissão Bluetooth:</strong> 6 dBm (E.I.R.P)</li>
+  <li><strong>Recursos:</strong> JBL Pure Bass Sound, Conexão Multiponto, chamadas viva-voz, suporte a assistente de voz (Siri / Google) e aplicativo JBL Headphones</li>
+  <li><strong>Bateria:</strong> Íons de lítio (3,7 V / 450 mAh)</li>
+  <li><strong>Autonomia da bateria:</strong> Até 57 horas de reprodução</li>
+  <li><strong>Tempo de carregamento:</strong> 2 horas via USB-C (carga rápida: 5 minutos garantem até 3 horas de reprodução)</li>
+  <li><strong>Dimensões externas da concha auricular (A x L x P):</strong> 7,34 cm x 7,34 cm x 1,78 cm</li>
+  <li><strong>Dimensões internas da concha auricular (A x L):</strong> 3,1 cm x 3,1 cm</li>
+  <li><strong>Peso:</strong> 157 g</li>
+  <li><strong>Certificação Anatel:</strong> 19878-22-07120</li>
+</ul>
+
+<p><strong>Itens inclusos:</strong></p>
+<ul>
+  <li>1x Fone de Ouvido Bluetooth JBL Tune 520BT Branco</li>
+  <li>1x Cabo para recarga USB-C</li>
+  <li>1x Guia de início rápido</li>
+  <li>1x Folheto de advertência</li>
+</ul>
+
+OBS DO GEMINI
+- Fontes oficiais consultadas: https://www.jbl.com.br/TUNE520BT.html e o documento técnico oficial em português https://www.jbl.com.br/on/demandware.static/-/Sites-masterCatalog_Harman/default/dwdbc509ca/pdfs/JBL%20Tune%20520BT_%20Specsheet_PTBR.pdf (validando o EAN 6925281963667 para a variação Branco JBLT520BTWHT e a homologação Anatel 19878-22-07120).
+- Divergências corrigidas da página web da JBL usando o Specsheet PDF oficial: Na página web HTML da JBL Brasil (jbl.com.br/TUNE520BT.html) há erros visíveis de digitação na tabela: "Altura: 3.2 cm / Largura: 7.3 cm" e "Audio Cable Length: 0.2 m" (sendo que o Tune 520BT não usa cabo de áudio P2, apenas cabo de carregamento USB-C). No Specsheet PDF oficial da JBL (JBL Tune 520BT_ Specsheet_PTBR.pdf), as dimensões corretas das conchas auriculares são Altura externa: 7,34 cm, Largura externa: 7,34 cm, Profundidade: 1,78 cm, Altura interna: 3,1 cm e Largura interna: 3,1 cm, e o driver é 33 mm. Usei os dados consistentes do PDF oficial e omiti o dado inconsistente de cabo de áudio. JBL + 1
+- Garantia removida: O item "1 garantia/advertência" do conteúdo da embalagem foi ajustado para apenas "1x Folheto de advertência", mantendo a regra de não mencionar garantia.
+- Conferência do Codex: A página direta da variante branca confirma o modelo JBLT520BTWHT e a certificação Anatel. A página e o PDF indicam comprimentos de cabo diferentes, e a lista da caixa identifica apenas cabo de recarga USB-C. O comprimento ficou fora do anúncio. https://www.jbl.com.br/JBLT520BTWHT.html

@@ -6,6 +6,7 @@ import { catalogWarnings, confirmPartNumbers, extractProductGallery, findSources
 import { chooseGallery, deduplicateGallery, galleryConfidence, minimumPhotoSize, photoDeduplicationVersion, photoResolution } from "./gallery-quality.js";
 import { downloadPhoto, photoPreview, toJpeg } from "./photos.js";
 import { kabumPhotoKey } from "./kabum.js";
+import { checkForUpdate, extensionsPageUrl } from "./update-check.js";
 
 const get = (selector) => document.querySelector(selector);
 const queue = get("#queue");
@@ -35,7 +36,7 @@ let bulkDownloading = false;
 const elements = new Map();
 const jobs = new Map();
 const photoReviews = new Set();
-const searchVersion = 41;
+const searchVersion = 42;
 const angleRetests = new Set(["58546", "39781", "58384", "58380", "58547", "24615", "58430", "58431", "11983"]);
 const incompleteGalleryRetests = new Set(["58430", "58431", "58436"]);
 const numericReferenceChecks = new Set(["20899", "57615"]);
@@ -155,9 +156,13 @@ function renderOverview() {
   const ready = readyItems();
   const selected = ready.reduce((count, item) => count + (item.selected?.length || 0), 0);
   const blocked = bulkDownloading || updatingCatalog;
-  const selectAll = get("#select-all");
-  selectAll.disabled = blocked || !ready.length;
-  selectAll.textContent = allPhotosSelected(ready) ? "Desselecionar todas as fotos" : "Selecionar todas as fotos";
+  const selectAllLabel = allPhotosSelected(ready) ? "Desselecionar todas as fotos" : "Selecionar todas as fotos";
+  for (const selector of ["#select-all", "#select-all-tray"]) {
+    const control = get(selector);
+    if (!control) continue;
+    control.disabled = blocked || !ready.length;
+    control.textContent = selectAllLabel;
+  }
   const products = ready.filter(item => item.selected?.length).length;
   const download = get("#download-marked");
   get("#download-tray").hidden = !products && !bulkDownloading;
@@ -342,9 +347,15 @@ function galleryPending(gallery) {
     gallery.notes?.some(note => /modelo e o t[íi]tulo indicam 16 GB|n[aã]o vincula as fotos/i.test(note)));
 }
 
+function visibleQualityReview(gallery) {
+  const review = gallery?.qualityReview || "";
+  return /^Galeria extensa \(> 8 fotos\)/i.test(review) ? "" : review;
+}
+
 function gallerySelectable(item) {
+  const review = visibleQualityReview(item.gallery);
   return galleryReady(item) && !galleryPending(item.gallery) &&
-    (!item.gallery.qualityReview || item.gallery.qualityApproved === JSON.stringify(item.gallery.photos));
+    (!review || item.gallery.qualityApproved === JSON.stringify(item.gallery.photos));
 }
 
 function galleryNeedsAngles(gallery) {
@@ -429,12 +440,13 @@ function renderGallery(body, item, job, evidence) {
     details.append(list);
     body.append(marker, details);
   } else body.append(marker);
-  if (gallery.qualityReview) {
-    body.append(node("p", gallery.qualityReview, "subtle warning"));
+  const qualityReview = visibleQualityReview(gallery);
+  if (qualityReview) {
+    body.append(node("p", qualityReview, "subtle warning"));
     const signature = JSON.stringify(gallery.photos);
     if (gallery.qualityApproved !== signature) {
       const review = button("Confirmar revisão das fotos", () => {
-        if (item.gallery !== gallery || jobs.has(item.sku) || !confirm(gallery.qualityReview)) return;
+        if (item.gallery !== gallery || jobs.has(item.sku) || !confirm(qualityReview)) return;
         gallery.qualityApproved = signature;
         renderCard(item);
         renderOverview();
@@ -630,7 +642,7 @@ function scheduleSearches(items = state.queue, force = false, supplement = false
       galleryReady(item) && item.gallery.photos.length;
     const refreshAngles = galleryReady(item) && !item.gallery.fromShopifyCatalog &&
       (angleRetests.has(item.sku) || galleryNeedsAngles(item.gallery));
-    const keepPrevious = [37, 38, 39, 40].includes(item.searchVersion) || (previousGalleryReady ||
+    const keepPrevious = [37, 38, 39, 40, 41].includes(item.searchVersion) || (previousGalleryReady ||
       item.searchVersion === 36 && galleryReady(item)) && !refreshAngles;
     const refreshIncomplete = item.searchVersion !== searchVersion && (auditedPhotoSku(item.sku) ||
       incompleteGalleryRetests.has(item.sku) && (!galleryReady(item) || item.gallery.photos.length < 2));
@@ -1070,14 +1082,17 @@ function applyPhotoSelection(item, clear) {
   updateDownload(item);
 }
 
-get("#select-all").addEventListener("click", () => {
+function toggleSelectAll() {
   if (bulkDownloading || updatingCatalog) return;
   const items = readyItems();
   const clear = allPhotosSelected(items);
   for (const item of items) applyPhotoSelection(item, clear);
   renderOverview();
   save().catch(error => report(error.message));
-});
+}
+
+get("#select-all").addEventListener("click", toggleSelectAll);
+get("#select-all-tray")?.addEventListener("click", toggleSelectAll);
 
 get("#download-marked").addEventListener("click", async () => {
   if (bulkDownloading || updatingCatalog) return;
@@ -1242,6 +1257,7 @@ for (const item of state.queue) {
   const identityReview = photoIdentityReview(item.sku);
   const recheck = !gallery?.fromShopifyCatalog && (
     gallery?.additionalSources?.length && (gallery.validationVersion || 0) < galleryValidationVersion ||
+    item.searchVersion < 42 && !gallery?.manual && item.sku === "58754" ||
     item.searchVersion === 40 && !gallery?.manual && (!gallery || galleryPending(gallery) || item.sku === "58136" ||
       variantConflict(searchPhrase(item), gallery.title) || /\b(?:round5|md9|jbl tune)\b/i.test(item.title)));
   if (recheck) {
@@ -1292,3 +1308,30 @@ if (queueChanged) save().catch((error) => report(error.message));
 renderQueue();
 scheduleSearches();
 void reviewSavedPhotoCopies([...state.queue]);
+void verifyExtensionUpdate();
+
+async function verifyExtensionUpdate() {
+  const currentVersion = chrome.runtime?.getManifest?.().version;
+  const update = await checkForUpdate({ currentVersion });
+  if (!update.available) return;
+  const banner = get("#update-banner");
+  if (!banner) return;
+  get("#update-banner-title").textContent =
+    `Nova versão ${update.version} disponível (atual: ${currentVersion}). Atualize a extensão e clique em Recarregar.`;
+  const notes = get("#update-banner-notes");
+  notes.textContent = update.notes;
+  notes.hidden = !update.notes;
+  const targetUrl = extensionsPageUrl();
+  get("#open-extensions")?.addEventListener("click", async () => {
+    try {
+      await chrome.tabs.create({ url: targetUrl });
+    } catch {
+      await navigator.clipboard?.writeText(targetUrl).catch(() => {});
+      report(`Abra ${targetUrl} no navegador e clique em Recarregar.`);
+    }
+  });
+  get("#dismiss-update")?.addEventListener("click", () => {
+    banner.hidden = true;
+  });
+  banner.hidden = false;
+}

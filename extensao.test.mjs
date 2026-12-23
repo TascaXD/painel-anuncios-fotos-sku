@@ -10,6 +10,7 @@ import { replaceBlackBackdrop } from "./extensao/photos.js";
 import { galleryQualityReview, photoBackdropStatus, photoResolution, photoSimilarity } from "./extensao/gallery-quality.js";
 import { auditedSourceConflict, isAuditedWrongPhoto, packageContentWarning } from "./extensao/photo-audit.js";
 import { lookupPublicSku as lookupExactPublicSku } from "./extensao/syma-catalog.js";
+import { checkForUpdate, compareVersions, extensionsPageUrl } from "./extensao/update-check.js";
 
 test("a ficha pública pelo endereço antigo é usada só após conferir o SKU exato", async (t) => {
   const response = sku => Response.json({ title: "Mouse 910-007502", handle: "titulo-antigo",
@@ -22,7 +23,7 @@ test("a ficha pública pelo endereço antigo é usada só após conferir o SKU e
   await assert.rejects(lookupExactPublicSku("57877", undefined, "titulo-antigo"), /HTTP 403/);
 });
 
-test("limites de resolução e galerias grandes exigem conferência", () => {
+test("limites de resolução exigem conferência e galerias grandes ficam liberadas", () => {
   assert.match(photoResolution(399, 320), /resolução mínima/);
   assert.match(photoResolution(400, 320), /upscale alto/);
   assert.match(photoResolution(400, 599), /upscale alto/);
@@ -31,7 +32,7 @@ test("limites de resolução e galerias grandes exigem conferência", () => {
   assert.match(galleryQualityReview(["x", "y"], [{ url: "x", width: 520, height: 480 }]), /upscale alto/);
   assert.equal(galleryQualityReview(["x"], [{ url: "x", width: 600, height: 599 }]), "");
   assert.equal(galleryQualityReview(Array.from({ length: 8 }, (_, i) => i), []), "");
-  assert.match(galleryQualityReview(Array.from({ length: 9 }, (_, i) => i), []), /mistura de modelos/);
+  assert.equal(galleryQualityReview(Array.from({ length: 9 }, (_, i) => i), []), "");
 });
 
 test("fundo escuro não convertido fica fora do padrão para qualquer SKU", () => {
@@ -601,4 +602,31 @@ test("MP300G com duas cores permanece pendente mesmo com EAN igual até vincular
     assert.equal(validateGallery({ ...gallery, variantPhotosBound: true, selectedVariantColor: "Preto" }, item, true).variantPending, false);
     assert.throws(() => validateGallery({ ...gallery, variantPhotosBound: true, selectedVariantColor: "Cinza" }, item, true), /cor/i);
   }
+});
+
+test("verificação de atualização compara versões e falha silenciosamente offline", async () => {
+  assert.ok(compareVersions("0.7.16", "0.7.15") > 0);
+  assert.equal(compareVersions("0.7.15", "0.7.15"), 0);
+  assert.ok(compareVersions("0.7.14", "0.7.15") < 0);
+  assert.equal(extensionsPageUrl("Mozilla/5.0 OPR/114.0"), "opera://extensions");
+  assert.equal(extensionsPageUrl("Mozilla/5.0 Edg/130.0"), "edge://extensions");
+  assert.equal(extensionsPageUrl("Mozilla/5.0 Chrome/130.0"), "chrome://extensions");
+
+  const newer = await checkForUpdate({
+    currentVersion: "0.7.15",
+    fetchImpl: async () => Response.json({ version: "0.7.16", notes: "Correções." }),
+  });
+  assert.deepEqual(newer, { available: true, version: "0.7.16", notes: "Correções." });
+
+  const same = await checkForUpdate({
+    currentVersion: "0.7.15",
+    fetchImpl: async () => Response.json({ version: "0.7.15", notes: "Atual." }),
+  });
+  assert.deepEqual(same, { available: false });
+
+  const offline = await checkForUpdate({
+    currentVersion: "0.7.15",
+    fetchImpl: async () => { throw new Error("offline"); },
+  });
+  assert.deepEqual(offline, { available: false });
 });

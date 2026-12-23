@@ -96,7 +96,7 @@
         <textarea id="sku-input" rows="3" placeholder="Cole sua lista de SKUs" aria-describedby="sku-help" required></textarea>
         <p id="sku-help" class="subtle">Separe os códigos por linha, espaço ou vírgula (pode colar 50 ou mais). O painel divide automaticamente em grupos de 3 a 5.</p>
       </div>
-      <button id="preview-button" class="primary" type="submit">Conferir lote</button>
+      <button id="preview-button" class="primary" type="submit">Enviar SKUs</button>
     </form>
     <div id="batch-preview" hidden>
       <ul id="preview-records"></ul>
@@ -537,18 +537,27 @@ skuForm.addEventListener('submit', async event => {
   setBusy(true);
   try {
     const { records, issues, approval } = await api('/preview', { skus });
-    recordsList.replaceChildren(...records.map(record => element('li', [
-      'SKU ' + record.sku, record.title, record.barcode || 'Sem código de barras', ...record.options
-    ].join(' · '))), ...issues.map(renderIssue));
-    approvedBatch = { skus, approval, attemptId: crypto.randomUUID() };
+    if (records.length > 0) {
+      const fromStore = records.filter(record => record.source === 'syma-publico').length;
+      await submitBatch({ skus, approval, attemptId: crypto.randomUUID() });
+      if (fromStore > 0) {
+        message.textContent = message.textContent + ' (' + fromStore + ' via consulta pública da loja)';
+      }
+      if (issues.length > 0 && activeBatch) {
+        recordsList.replaceChildren(...issues.map(renderIssue));
+        previewPanel.hidden = false;
+        queueButton.hidden = true;
+      }
+      return;
+    }
+    recordsList.replaceChildren(...issues.map(renderIssue));
     previewPanel.hidden = false;
-    queueButton.hidden = !records.length;
-    queueButton.textContent = 'Gerar pedido para o Antigravity';
-    message.textContent = records.length + ' SKU(s) localizado(s) no catálogo. ' + issues.length + ' com pendência.';
+    queueButton.hidden = true;
+    message.textContent = 'Nenhum SKU localizado no catálogo. ' + issues.length + ' com pendência.';
   } catch (error) {
     showError(error);
   } finally {
-    setBusy(false);
+    if (!activeBatch) setBusy(false);
   }
 });
 

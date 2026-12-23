@@ -33,8 +33,11 @@ export function whitePhotoSample(bitmap) {
     for (let y = top; y < top + 3; y++) for (let x = left; x < left + 3; x++) count += Number(white(x, y));
     return count >= 8;
   });
+  const outerCornersWhite = [[0, 0], [size - 1, 0], [0, size - 1], [size - 1, size - 1]]
+    .every(([x, y]) => white(x, y));
   const whiteBackdrop = (corners.length >= 2 && edges.filter((edge) => edge >= size * .75).length >= 3) ||
-    (corners.length >= 3 && edges.filter((edge) => edge >= size * .5).length >= 2);
+    (corners.length >= 3 && edges.filter((edge) => edge >= size * .5).length >= 2) ||
+    (outerCornersWhite && edges.every((edge) => edge >= size * .9));
   const blackBackdrop = darkEdges >= size * 4 * .9 && [0, size - 1, size * (size - 1), size * size - 1]
     .every((pixel) => isBackdropBlack(data, pixel * 4));
   return { context, data, size, whiteBackdrop, blackBackdrop };
@@ -361,8 +364,6 @@ async function framedPhoto(url, size, timeout, signal) {
       Math.floor((outputSize - width) / 2) * previewScale, Math.floor((outputSize - height) / 2) * previewScale,
       width * previewScale, height * previewScale);
     const warnings = [];
-    if (bounds.x <= 2 || bounds.y <= 2 || bounds.x + bounds.width >= prepared.width - 2 ||
-        bounds.y + bounds.height >= prepared.height - 2) warnings.push("Produto próximo à borda na origem. Confira se há corte.");
     return { canvas, width: originalWidth, height: originalHeight, warnings };
   } finally {
     bitmap.close();

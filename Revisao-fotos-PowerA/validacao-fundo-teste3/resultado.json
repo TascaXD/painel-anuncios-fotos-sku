@@ -1,0 +1,937 @@
+[
+  {
+    "sku": "58334",
+    "index": 1,
+    "black": true,
+    "white": false,
+    "diff": 18479,
+    "check": [
+      0,
+      255
+    ]
+  },
+  {
+    "sku": "58334",
+    "index": 2,
+    "black": true,
+    "white": false,
+    "diff": 15375,
+    "check": [
+      0,
+      255
+    ]
+  },
+  {
+    "sku": "58334",
+    "index": 3,
+    "black": true,
+    "white": false,
+    "diff": 3627,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58334",
+    "index": 4,
+    "black": true,
+    "white": false,
+    "diff": 2838,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58334",
+    "index": 5,
+    "black": true,
+    "white": false,
+    "diff": 2846,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58334",
+    "index": 6,
+    "black": true,
+    "white": false,
+    "diff": 3014,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58334",
+    "index": 7,
+    "black": true,
+    "white": false,
+    "diff": 3111,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58334",
+    "index": 8,
+    "black": true,
+    "white": false,
+    "diff": 8703,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58334",
+    "index": 9,
+    "black": true,
+    "white": false,
+    "diff": 8496,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58334",
+    "index": 10,
+    "black": true,
+    "white": false,
+    "diff": 3473,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58336",
+    "index": 1,
+    "black": true,
+    "white": false,
+    "diff": 13788,
+    "check": [
+      0,
+      255
+    ]
+  },
+  {
+    "sku": "58336",
+    "index": 2,
+    "black": true,
+    "white": false,
+    "diff": 22168,
+    "check": [
+      0,
+      255
+    ]
+  },
+  {
+    "sku": "58336",
+    "index": 3,
+    "black": true,
+    "white": false,
+    "diff": 1083,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58336",
+    "index": 4,
+    "black": true,
+    "white": false,
+    "diff": 7192,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58336",
+    "index": 5,
+    "black": true,
+    "white": false,
+    "diff": 7691,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58336",
+    "index": 6,
+    "black": true,
+    "white": false,
+    "diff": 2763,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58336",
+    "index": 7,
+    "black": true,
+    "white": false,
+    "diff": 1269,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58336",
+    "index": 8,
+    "black": true,
+    "white": false,
+    "diff": 2666,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58336",
+    "index": 9,
+    "black": true,
+    "white": false,
+    "diff": 8742,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58337",
+    "index": 1,
+    "black": true,
+    "white": false,
+    "diff": 14844,
+    "check": [
+      0,
+      255
+    ]
+  },
+  {
+    "sku": "58337",
+    "index": 2,
+    "black": true,
+    "white": false,
+    "diff": 21650,
+    "check": [
+      0,
+      255
+    ]
+  },
+  {
+    "sku": "58337",
+    "index": 3,
+    "black": true,
+    "white": false,
+    "diff": 1047,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58337",
+    "index": 4,
+    "black": true,
+    "white": false,
+    "diff": 9509,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58337",
+    "index": 5,
+    "black": true,
+    "white": false,
+    "diff": 1003,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58337",
+    "index": 6,
+    "black": true,
+    "white": false,
+    "diff": 926,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58337",
+    "index": 7,
+    "black": true,
+    "white": false,
+    "diff": 1011,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58337",
+    "index": 8,
+    "black": true,
+    "white": false,
+    "diff": 870,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58337",
+    "index": 9,
+    "black": true,
+    "white": false,
+    "diff": 10058,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58410",
+    "index": 1,
+    "black": true,
+    "white": false,
+    "diff": 71103,
+    "check": [
+      0,
+      255
+    ]
+  },
+  {
+    "sku": "58410",
+    "index": 2,
+    "black": true,
+    "white": false,
+    "diff": 66890,
+    "check": [
+      86,
+      86
+    ]
+  },
+  {
+    "sku": "58410",
+    "index": 3,
+    "black": true,
+    "white": false,
+    "diff": 3492,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58410",
+    "index": 4,
+    "black": true,
+    "white": false,
+    "diff": 2805,
+    "check": [
+      49,
+      49
+    ]
+  },
+  {
+    "sku": "58410",
+    "index": 5,
+    "black": true,
+    "white": false,
+    "diff": 4946,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58410",
+    "index": 6,
+    "black": true,
+    "white": false,
+    "diff": 1435,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58410",
+    "index": 7,
+    "black": true,
+    "white": false,
+    "diff": 1710,
+    "check": [
+      150,
+      150
+    ]
+  },
+  {
+    "sku": "58410",
+    "index": 8,
+    "black": true,
+    "white": false,
+    "diff": 8290,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58410",
+    "index": 9,
+    "black": true,
+    "white": false,
+    "diff": 3045,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58411",
+    "index": 1,
+    "black": true,
+    "white": false,
+    "diff": 67938,
+    "check": [
+      0,
+      255
+    ]
+  },
+  {
+    "sku": "58411",
+    "index": 2,
+    "black": true,
+    "white": false,
+    "diff": 80663,
+    "check": [
+      44,
+      44
+    ]
+  },
+  {
+    "sku": "58411",
+    "index": 3,
+    "black": true,
+    "white": false,
+    "diff": 4622,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58411",
+    "index": 4,
+    "black": true,
+    "white": false,
+    "diff": 3219,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58411",
+    "index": 5,
+    "black": true,
+    "white": false,
+    "diff": 2426,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58411",
+    "index": 6,
+    "black": true,
+    "white": false,
+    "diff": 1627,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58411",
+    "index": 7,
+    "black": true,
+    "white": false,
+    "diff": 1835,
+    "check": [
+      152,
+      152
+    ]
+  },
+  {
+    "sku": "58411",
+    "index": 8,
+    "black": true,
+    "white": false,
+    "diff": 2810,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58411",
+    "index": 9,
+    "black": true,
+    "white": false,
+    "diff": 26826,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58412",
+    "index": 1,
+    "black": true,
+    "white": false,
+    "diff": 60147,
+    "check": [
+      0,
+      255
+    ]
+  },
+  {
+    "sku": "58412",
+    "index": 2,
+    "black": true,
+    "white": false,
+    "diff": 59777,
+    "check": [
+      20,
+      20
+    ]
+  },
+  {
+    "sku": "58412",
+    "index": 3,
+    "black": true,
+    "white": false,
+    "diff": 1700,
+    "check": [
+      28,
+      28
+    ]
+  },
+  {
+    "sku": "58412",
+    "index": 4,
+    "black": true,
+    "white": false,
+    "diff": 1691,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58412",
+    "index": 5,
+    "black": true,
+    "white": false,
+    "diff": 3851,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58412",
+    "index": 6,
+    "black": true,
+    "white": false,
+    "diff": 15222,
+    "check": [
+      30,
+      30
+    ]
+  },
+  {
+    "sku": "58412",
+    "index": 7,
+    "black": true,
+    "white": false,
+    "diff": 997,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58412",
+    "index": 8,
+    "black": true,
+    "white": false,
+    "diff": 862,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58412",
+    "index": 9,
+    "black": true,
+    "white": false,
+    "diff": 41425,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58416",
+    "index": 1,
+    "black": true,
+    "white": false,
+    "diff": 62956,
+    "check": [
+      0,
+      255
+    ]
+  },
+  {
+    "sku": "58416",
+    "index": 2,
+    "black": true,
+    "white": false,
+    "diff": 59023,
+    "check": [
+      63,
+      63
+    ]
+  },
+  {
+    "sku": "58416",
+    "index": 3,
+    "black": true,
+    "white": false,
+    "diff": 3265,
+    "check": [
+      55,
+      55
+    ]
+  },
+  {
+    "sku": "58416",
+    "index": 4,
+    "black": true,
+    "white": false,
+    "diff": 3717,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58416",
+    "index": 5,
+    "black": true,
+    "white": false,
+    "diff": 2510,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58416",
+    "index": 6,
+    "black": true,
+    "white": false,
+    "diff": 33681,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58416",
+    "index": 7,
+    "black": true,
+    "white": false,
+    "diff": 1758,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58416",
+    "index": 8,
+    "black": true,
+    "white": false,
+    "diff": 12390,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58425",
+    "index": 1,
+    "black": true,
+    "white": false,
+    "diff": 19872,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58425",
+    "index": 2,
+    "black": true,
+    "white": false,
+    "diff": 20032,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58425",
+    "index": 3,
+    "black": true,
+    "white": false,
+    "diff": 5508,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58425",
+    "index": 4,
+    "black": true,
+    "white": false,
+    "diff": 8885,
+    "check": [
+      11,
+      11
+    ]
+  },
+  {
+    "sku": "58425",
+    "index": 5,
+    "black": true,
+    "white": false,
+    "diff": 8015,
+    "check": [
+      8,
+      8
+    ]
+  },
+  {
+    "sku": "58425",
+    "index": 6,
+    "black": true,
+    "white": false,
+    "diff": 1945,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58425",
+    "index": 7,
+    "black": true,
+    "white": false,
+    "diff": 1622,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58406",
+    "index": 1,
+    "black": true,
+    "white": false,
+    "diff": 12825,
+    "check": [
+      255,
+      0
+    ]
+  },
+  {
+    "sku": "58406",
+    "index": 2,
+    "black": true,
+    "white": false,
+    "diff": 25844,
+    "check": [
+      0,
+      255
+    ]
+  },
+  {
+    "sku": "58406",
+    "index": 3,
+    "black": true,
+    "white": false,
+    "diff": 2890,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58406",
+    "index": 4,
+    "black": true,
+    "white": false,
+    "diff": 11058,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58406",
+    "index": 5,
+    "black": true,
+    "white": false,
+    "diff": 1746,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58406",
+    "index": 6,
+    "black": true,
+    "white": false,
+    "diff": 1552,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58406",
+    "index": 7,
+    "black": true,
+    "white": false,
+    "diff": 8883,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58406",
+    "index": 8,
+    "black": true,
+    "white": false,
+    "diff": 1840,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58406",
+    "index": 9,
+    "black": true,
+    "white": false,
+    "diff": 3685,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58426",
+    "index": 1,
+    "black": true,
+    "white": false,
+    "diff": 3550,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58426",
+    "index": 2,
+    "black": true,
+    "white": false,
+    "diff": 3877,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58426",
+    "index": 3,
+    "black": true,
+    "white": false,
+    "diff": 1101,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58426",
+    "index": 4,
+    "black": true,
+    "white": false,
+    "diff": 3304,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58426",
+    "index": 5,
+    "black": true,
+    "white": false,
+    "diff": 824,
+    "check": [
+      255,
+      255
+    ]
+  },
+  {
+    "sku": "58426",
+    "index": 6,
+    "black": true,
+    "white": false,
+    "diff": 1056,
+    "check": [
+      255,
+      255
+    ]
+  }
+]

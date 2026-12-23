@@ -469,6 +469,108 @@ async function sondarGraphQL(skuTeste, incluirIntrospeccao = true) {
   };
 }
 
+// Reordena mídias já existentes na Shopify via productReorderMedia (sem reenviar nem apagar fotos).
+async function reordenarGraphQL(endpoint, productId, produto) {
+  const obterCsrfLocal = () => {
+    const meta = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+    if (meta) return meta;
+    const scripts = [...document.querySelectorAll('script')];
+    for (const sc of scripts) {
+      const serId = sc.getAttribute('data-serialized-id') || '';
+      if (!/csrf/i.test(serId)) continue;
+      const bruto = (sc.textContent || sc.innerText || '').trim();
+      if (!bruto) continue;
+      try {
+        const parsed = JSON.parse(bruto);
+        if (typeof parsed === 'string' && parsed.length >= 10) return parsed;
+        if (parsed?.token) return parsed.token;
+      } catch {
+        if (bruto.length >= 10) return bruto;
+      }
+    }
+    for (const sc of scripts) {
+      const txt = sc.textContent || sc.innerText || '';
+      const m = txt.match(/"csrfToken"\s*:\s*"([^"]{10,})"/) ||
+        txt.match(/csrf_token["']?\s*[:=]\s*["']([^"']{10,})["']/i);
+      if (m) return m[1];
+    }
+    const cookies = typeof document.cookie === 'string' ? document.cookie : '';
+    const mCookie = cookies.match(/(?:^|;\s*)(?:csrf_token|_csrf|XSRF-TOKEN)=([^;]+)/);
+    return mCookie ? decodeURIComponent(mCookie[1]) : '';
+  };
+
+  const csrf = obterCsrfLocal();
+  const headers = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+    'X-Requested-With': 'XMLHttpRequest'
+  };
+  if (csrf) headers['X-CSRF-Token'] = csrf;
+
+  const executarGql = async (query, variables = {}) => {
+    const resp = await fetch(endpoint, {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify({ query, variables })
+    });
+    const texto = await resp.text();
+    let json = null;
+    try { json = JSON.parse(texto); } catch {}
+    if (!resp.ok || json?.errors?.length || !json?.data) {
+      const msg = json?.errors?.[0]?.message || texto.slice(0, 200) || ('HTTP ' + resp.status);
+      throw Error(msg);
+    }
+    return json.data;
+  };
+
+  try {
+    const data = await executarGql(
+      'query($id: ID!) { product(id: $id) { id media(first: 50) { edges { node { id ... on MediaImage { image { url } } } } } } }',
+      { id: productId }
+    );
+    const nodes = (data.product?.media?.edges || []).map(e => e.node).filter(n => n && n.id);
+    if (!nodes.length) {
+      return { ok: false, erro: 'Produto sem mídia na Shopify (use "Enviar selecionados").' };
+    }
+
+    const moves = [];
+    const usados = new Set();
+    let casados = 0;
+    for (let i = 0; i < produto.photos.length; i++) {
+      const tag = produto.photos[i].sha.slice(0, 10).toLowerCase();
+      const hit = nodes.find(n => !usados.has(n.id) && decodeURIComponent(n.image?.url || '').toLowerCase().includes(tag));
+      if (hit) {
+        usados.add(hit.id);
+        moves.push({ id: hit.id, newPosition: String(casados) });
+        casados += 1;
+      }
+    }
+
+    if (!moves.length) {
+      return { ok: false, erro: 'Nenhuma foto da Shopify bateu pelo hash com o lote local.' };
+    }
+    const capaTag = produto.photos[0].sha.slice(0, 10).toLowerCase();
+    const capaNaShopify = nodes.find(n => decodeURIComponent(n.image?.url || '').toLowerCase().includes(capaTag));
+    if (!capaNaShopify) {
+      return { ok: false, erro: 'A foto escolhida como capa não foi encontrada na Shopify.' };
+    }
+
+    const reorder = await executarGql(
+      'mutation($id: ID!, $moves: [MoveInput!]!) { productReorderMedia(id: $id, moves: $moves) { job { id done } mediaUserErrors { field message } } }',
+      { id: productId, moves }
+    );
+    const res = reorder.productReorderMedia;
+    if (res?.mediaUserErrors?.length) {
+      throw Error(res.mediaUserErrors.map(e => e.message).join('; '));
+    }
+
+    return { ok: true, status: 'Capa/ordem atualizada (' + moves.length + '/' + nodes.length + ' foto(s))' };
+  } catch (err) {
+    return { ok: false, erro: err.message };
+  }
+}
+
 // Envia fotos diretamente via GraphQL Admin (stagedUploadsCreate + upload binário + productCreateMedia).
 async function enviarGraphQL(endpoint, productId, produto, arquivos) {
   const obterCsrfLocal = () => {
@@ -852,15 +954,34 @@ async function processar(tabId, row, publicar, onProgresso = () => {}) {
   return (await executar(link, 'verificar')).status;
 }
 
+async function processarReordenacao(tabId, row, onProgresso = () => {}) {
+  onProgresso('Buscando SKU (GraphQL)…');
+  const rapido = await tentarConsultaRapida(tabId, row.sku);
+  if (!rapido) throw Error('Modo rápido (GraphQL) indisponível. Clique em "Testar modo rápido (GraphQL)" com a aba da loja aberta.');
+  if (rapido.produtos.length === 0) throw Error('SKU não encontrado na Shopify.');
+  if (rapido.produtos.length > 1) throw Error('Mais de um produto encontrado.');
+  const prod = rapido.produtos[0];
+  onProgresso('Reordenando fotos na Shopify…');
+  const [{ result }] = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: reordenarGraphQL,
+    args: [graphqlEndpoint, prod.id, row]
+  });
+  if (!result || !result.ok) throw Error(result?.erro || 'Falha ao reordenar mídias.');
+  return result.status;
+}
+
 const cards = [...document.querySelectorAll('article')];
 const nav = document.querySelector('nav');
 const marcar = document.createElement('button');
 marcar.textContent = 'Selecionar visíveis';
 const consultar = document.createElement('button');
 const enviar = document.createElement('button');
+const reordenar = document.createElement('button');
+reordenar.textContent = 'Aplicar nova capa/ordem';
 const testarGql = document.createElement('button');
 testarGql.textContent = 'Testar modo rápido (GraphQL)';
-for (const button of [marcar, consultar, enviar, testarGql]) {
+for (const button of [marcar, consultar, enviar, reordenar, testarGql]) {
   button.style.cssText = 'cursor:pointer;padding:12px;margin:4px';
   nav.append(button);
 }
@@ -990,3 +1111,31 @@ marcar.onclick = () => {
 };
 consultar.onclick = () => iniciar(false);
 enviar.onclick = () => iniciar(true);
+reordenar.onclick = async () => {
+  const fila = controles.filter(item => item.selecionar.checked);
+  if (!fila.length) return alert('Marque os produtos que deseja reordenar.');
+  if (!confirm('Alterar SOMENTE a capa/ordem das fotos já existentes na loja syma-n1 (sem reenviar nem excluir)? SKUs: ' + fila.map(i => i.row.sku).join(', '))) return;
+  await navigator.locks.request('galerias-shopify', { ifAvailable: true }, async lock => {
+    if (!lock) return alert('Outra fila está em execução.');
+    consultar.disabled = enviar.disabled = reordenar.disabled = testarGql.disabled = true;
+    try {
+      const tabId = await obterAbaTrabalho();
+      for (const item of fila) {
+        item.estado.textContent = 'Reordenando…';
+        try {
+          item.estado.textContent = await processarReordenacao(tabId, item.row, msg => {
+            item.estado.textContent = msg;
+          });
+          localStorage.setItem('sku:' + item.row.sku, item.estado.textContent);
+          item.selecionar.checked = false;
+        } catch (error) {
+          item.estado.textContent = 'Erro · ' + error.message;
+          localStorage.setItem('sku:' + item.row.sku, item.estado.textContent);
+          if (!continuarErro.checked) break;
+        }
+      }
+    } finally {
+      consultar.disabled = enviar.disabled = reordenar.disabled = testarGql.disabled = false;
+    }
+  });
+};

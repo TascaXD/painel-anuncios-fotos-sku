@@ -12,6 +12,8 @@ public static class PreencherDadosSite
     private const uint FindComboItem = 0x0158, GetComboSelection = 0x0147, SetComboSelection = 0x014E;
     private const uint Command = 0x0111, Character = 0x0102;
     private const uint LeftDown = 0x0201, LeftUp = 0x0202, LeftDoubleClick = 0x0203;
+    private const uint MdiActivate = 0x0222, MenuByPosition = 0x0400;
+    private const int RestoreWindow = 9;
     private const int DadosSiteTab = 4;
     private const uint ControlTimeout = 30000;
     private const uint QueryLimitedProcessInformation = 0x1000;
@@ -23,6 +25,15 @@ public static class PreencherDadosSite
 
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr window, int command);
+    [DllImport("user32.dll")] private static extern IntPtr GetMenu(IntPtr window);
+    [DllImport("user32.dll")] private static extern IntPtr GetSubMenu(IntPtr menu, int position);
+    [DllImport("user32.dll")] private static extern int GetMenuItemCount(IntPtr menu);
+    [DllImport("user32.dll")] private static extern uint GetMenuItemID(IntPtr menu, int position);
+    [DllImport("user32.dll")] private static extern uint GetMenuState(IntPtr menu, uint position, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetMenuString(IntPtr menu, uint position, StringBuilder text, int capacity, uint flags);
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsCallback callback, IntPtr parameter);
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr window);
@@ -253,26 +264,122 @@ public static class PreencherDadosSite
         return matches.Length == 1 ? matches[0].Handle : IntPtr.Zero;
     }
 
+    private static string MenuLabel(IntPtr menu, int position)
+    {
+        var text = new StringBuilder(256);
+        GetMenuString(menu, (uint)position, text, text.Capacity, MenuByPosition);
+        return text.ToString().Replace("&", "").Trim();
+    }
+
+    private static string OpenProductsFromMenu(IntPtr menuWindow)
+    {
+        var mainMenu = GetMenu(menuWindow);
+        if (mainMenu == IntPtr.Zero) return "menu principal indisponível";
+        var cadastroMenu = IntPtr.Zero;
+        int mainCount = GetMenuItemCount(mainMenu);
+        for (int i = 0; i < mainCount; i++)
+        {
+            if (string.Equals(MenuLabel(mainMenu, i), "Cadastro", StringComparison.OrdinalIgnoreCase))
+            {
+                cadastroMenu = GetSubMenu(mainMenu, i);
+                break;
+            }
+        }
+        if (cadastroMenu == IntPtr.Zero) return "menu Cadastro indisponível";
+        int cadastroCount = GetMenuItemCount(cadastroMenu);
+        for (int i = 0; i < cadastroCount; i++)
+        {
+            var sub = GetSubMenu(cadastroMenu, i);
+            if (sub == IntPtr.Zero) continue;
+            var labels = new List<string>();
+            int subCount = GetMenuItemCount(sub);
+            int targetId = -1;
+            for (int j = 0; j < subCount; j++)
+            {
+                string label = MenuLabel(sub, j);
+                labels.Add(label);
+                if (string.Equals(label, "Cadastro...", StringComparison.OrdinalIgnoreCase) &&
+                    (GetMenuState(sub, (uint)j, MenuByPosition) & 3) == 0)
+                {
+                    uint id = GetMenuItemID(sub, j);
+                    if (id != 0xFFFFFFFF) targetId = unchecked((int)id);
+                }
+            }
+            bool isProductsMenu =
+                labels.Any(l => string.Equals(l, "Cadastro...", StringComparison.OrdinalIgnoreCase)) &&
+                labels.Any(l => string.Equals(l, "Marcas...", StringComparison.OrdinalIgnoreCase)) &&
+                labels.Any(l => string.Equals(l, "Subgrupos...", StringComparison.OrdinalIgnoreCase));
+            if (!isProductsMenu) continue;
+            if (targetId < 0) return "opção Cadastro... de Produtos desabilitada";
+            if (!PostMessage(menuWindow, Command, new IntPtr(targetId), IntPtr.Zero))
+                return "falha ao acionar menu Produtos";
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (clock.Elapsed.TotalSeconds < 6)
+            {
+                CheckStop();
+                var products = ProductsControl(menuWindow);
+                if (products != IntPtr.Zero)
+                {
+                    var parent = GetParent(products);
+                    if (parent != IntPtr.Zero)
+                        PostMessage(parent, MdiActivate, products, IntPtr.Zero);
+                    Thread.Sleep(250);
+                    return "aberto pelo menu Cadastro > Produtos";
+                }
+                Thread.Sleep(150);
+            }
+            return "comando de abertura enviado, mas TForm_Produtos não apareceu";
+        }
+        return "submenu Produtos não localizado em Cadastro";
+    }
+
     private static void FocusProducts()
     {
         var windows = new List<IntPtr>();
+        var menus = new List<IntPtr>();
         var diagnostic = new List<string>();
         EnumWindows((window, unused) =>
         {
             if (VendasProcess(window) != 0)
             {
                 var visible = IsWindowVisible(window);
+                var kind = ClassName(window);
                 if (visible && ProductsControl(window) != IntPtr.Zero) windows.Add(window);
+                if (kind == "TForm_Menu") menus.Add(window);
                 if (visible)
-                    diagnostic.Add(ClassName(window) + " [" + Caption(window) + "] " +
+                    diagnostic.Add(kind + " [" + Caption(window) + "] " +
                         string.Join(", ", VisibleControls(window).Select(c => c.Type).Distinct()));
             }
             return true;
         }, IntPtr.Zero);
-        if (windows.Count == 1 && GetForegroundWindow() != windows[0])
-            SetForegroundWindow(windows[0]);
-        productsDiagnostic = string.Format("Janelas de Produtos encontradas: {0}. Janela em foco: {1}. {2}",
-            windows.Count, ClassName(GetForegroundWindow()), string.Join(" / ", diagnostic));
+
+        string autoOpenNote = "";
+        if (windows.Count == 0 && menus.Count == 1)
+        {
+            var menuWindow = menus[0];
+            if (IsIconic(menuWindow)) ShowWindow(menuWindow, RestoreWindow);
+            if (GetForegroundWindow() != menuWindow) SetForegroundWindow(menuWindow);
+            if (IsWindowVisible(menuWindow) && IsWindowEnabled(menuWindow))
+            {
+                autoOpenNote = " Tentativa automática: " + OpenProductsFromMenu(menuWindow) + ".";
+                if (ProductsControl(menuWindow) != IntPtr.Zero) windows.Add(menuWindow);
+            }
+        }
+        if (windows.Count == 1)
+        {
+            if (IsIconic(windows[0])) ShowWindow(windows[0], RestoreWindow);
+            var products = ProductsControl(windows[0]);
+            if (products != IntPtr.Zero)
+            {
+                var parent = GetParent(products);
+                if (parent != IntPtr.Zero)
+                    PostMessage(parent, MdiActivate, products, IntPtr.Zero);
+            }
+            if (GetForegroundWindow() != windows[0])
+                SetForegroundWindow(windows[0]);
+        }
+        productsDiagnostic = string.Format("Janelas de Produtos encontradas: {0}. Janela em foco: {1}.{2} {3}",
+            windows.Count, ClassName(GetForegroundWindow()), autoOpenNote, string.Join(" / ", diagnostic));
     }
 
     private static IntPtr OpenSku(string sku)
@@ -472,10 +579,13 @@ public static class PreencherDadosSite
                 "- GTIN-13 (Código de barras numérico EAN-13); - GTIN-14 (Código de barras numérico ITF-14). Tem certeza em continuar?",
                 StringComparison.OrdinalIgnoreCase);
         }
-        if (title == "Prosseguir?")
+        if (string.Equals(title, "Prosseguir?", StringComparison.OrdinalIgnoreCase))
             return string.Equals(normalized,
                 "Já existe um Produto cadastrado com este(a) Referência. Deseja prosseguir com a Gravação?",
-                StringComparison.OrdinalIgnoreCase);
+                StringComparison.OrdinalIgnoreCase) ||
+                System.Text.RegularExpressions.Regex.IsMatch(normalized,
+                    @"^Já existe um Produto cadastrado com este\(a\)\s+.*(GTIN|C[óo]d\.?\s*(de\s*)?barras).*\.\s*Deseja prosseguir com a Gravação\?$",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         return title == "Data de recadastro" && string.Equals(normalized,
             "Deseja atualizar a Data de Recadastro deste Produto com a Data Atual?", StringComparison.OrdinalIgnoreCase);
     }

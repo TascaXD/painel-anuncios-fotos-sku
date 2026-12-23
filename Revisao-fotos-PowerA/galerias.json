@@ -1,0 +1,920 @@
+[
+  {
+    "barcode": "617885039218",
+    "candidates": [
+      {
+        "reason": "A cor da versão PowerA na fonte diverge do título do Shopify.",
+        "review": true,
+        "source": "KaBuM",
+        "title": "Controle Powera XBOX Com Fio Preto Usb 3m PC XBOX Series X S One Licenciado Oficial Headset P2",
+        "url": "https://www.kabum.com.br/produto/1093568/controle-powera-xbox-com-fio-preto-usb-3m-pc-xbox-series-x-s-one-licenciado-oficial-headset-p2"
+      },
+      {
+        "reason": "A página não confirma a referência do produto.",
+        "review": true,
+        "source": "KaBuM",
+        "title": "Controle Com Fio Azul Para XBOX Series X|s 1519367-01r Power A",
+        "url": "https://www.kabum.com.br/produto/1029406/controle-com-fio-azul-para-xbox-series-x-s-1519367-01r-power-a"
+      },
+      {
+        "reason": "O EAN 617885039218 também aparece no SKU 58335 com outra referência. A fonte precisa confirmar o modelo 1519367-01.",
+        "review": true,
+        "source": "Amazon",
+        "title": "GameSir G7 SE Controle com Fio para PC, Xbox One, Xbox Series X|S, Gamepad para Jogos Plug and Play (Azul)",
+        "url": "https://www.amazon.com.br/dp/B0D8KXR131"
+      },
+      {
+        "plausible": false,
+        "reason": "Referência 1519367-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "Controle com fio Power-A para XBOX Serie X|S - Azul",
+        "url": "https://www.powera.com/pt-br/p/xbox/xbox-series-xs/controles/com-fio/controle-com-fio-power-a-para-xbox-azul-1519367-01/"
+      },
+      {
+        "plausible": false,
+        "reason": "Referência 1519367-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "Wired Controller for Xbox Series X|S – Blue",
+        "url": "https://www.powera.com/p/xbox/xbox-series-xs/controllers/wired/wired-controller-for-xbox-blue-1519367-01R/"
+      },
+      {
+        "plausible": false,
+        "reason": "Referência 1519367-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "有線コントローラー　Xbox Series X|S用-ブルー",
+        "url": "https://www.powera.com/ja-jp/p/xbox/xbox-series-xs/xbox-%E3%82%B7%E3%83%AA%E3%83%BC%E3%82%BA-x-%E3%81%BE%E3%81%9F%E3%81%AF%E3%82%B7%E3%83%AA%E3%83%BC%E3%82%BA-s-%E3%82%B3%E3%83%B3%E3%83%88%E3%83%AD%E3%83%BC%E3%83%A9/xbox-%E3%82%B7%E3%83%AA%E3%83%BC%E3%82%BA-x-%E3%81%BE%E3%81%9F%E3%81%AF%E3%82%B7%E3%83%AA%E3%83%BC%E3%82%BA-s-%E3%81%AE%E6%9C%89%E7%B7%9A%E3%82%B3%E3%83%B3%E3%83%88%E3%83%AD%E3%83%BC%E3%83%A9%E3%83%BC/wired-controller-for-xbox-blue-1519367-01R/"
+      }
+    ],
+    "catalogChoice": "[\"controle-powera-xbox-serie-x-s-vermelho-com-fio-1519366-01\",\"\"]",
+    "catalogChoiceConfirmed": false,
+    "catalogPhotos": [],
+    "description": "1519367-01R - CONTROLE COM FIO PARA XBOX SERIE X|S; COR AZUL - POWERA UDO O QUE VOCÊ PRECISA EM UM CONTROLE PARA XBOX — E MAIS — EM UM DESIGN ELEGANTE E CONFORTÁVEL. INCLUI UM CABO USB-C EXTRA LONGO DE 3 M. JOGUE COM CONFIANÇA COM UMA GARANTIA LIMITADA DE 2 ANOS. COM UM DESIGN MARCANTE E INCONFUNDÍVEL EM AZUL BRILHANTE MOTORES DUPLOS DE VIBRAÇÃO - LEVE SUA EXPERIÊNCIA DE JOGO A UM NOVO NÍVEL COM VIBRAÇÕES REALISTAS QUE DÃO VIDA AOS MUNDOS VIRTUAIS GATILHOS DE IMPULSO IMERSIVOS – FORNECEM FEEDBACK VIBRATÓRIO REATIVO POR MEIO DE MOTORES INTEGRADOS, PARA QUE VOCÊ POSSA SENTIR A AÇÃO DO JOGO* CABO USB-C EXTRA LONGO – OFERECE 3 METROS DE COMPRIMENTO PARA MAIOR CONFORTO E FLEXIBILIDADE EM COMPARAÇÃO COM CABOS MAIS CURTOS DESIGN ERGONÔMICO – LEVE E CONFORTÁVEL PARA LONGAS SESSÕES DE JOGO COMPATÍVEL COM HEADSET – CONECTE SEUS FONES DE OUVIDO FAVORITOS POR MEIO DA ENTRADA ESTÉREO DE 3,5 MM CONTROLE PRECISO E SUAVE – ANALÓGICOS CALIBRADOS COM PRECISÃO E ANÉIS ANTIFRICÇÃO QUE GARANTEM MAIOR CONTROLE DURANTE AS PARTIDAS. LICENCIADO OFICIALMENTE – PARA XBOX SERIES X|S E COMPATÍVEL COM XBOX ONE E WINDOWS 10/11 APLICATIVO POWERA GAMER HQ – TESTE E CALIBRE SEU CONTROLE COM O APLICATIVO OFICIAL GRATUITO GARANTIA LIMITADA DE 2 ANOS *A COMPATIBILIDADE DOS GATILHOS DE IMPULSO VARIA CONFORME O JOGO",
+    "gallery": {
+      "barcode": "",
+      "brand": "PowerA - br",
+      "brandConfirmed": true,
+      "confirmedVariant": true,
+      "convertedBackdrop": true,
+      "corroboratingSources": [],
+      "directReference": true,
+      "duplicatePhotos": {},
+      "exactBarcode": false,
+      "explicitCodes": [
+        "1519367-01R"
+      ],
+      "identityConflict": false,
+      "mixedFormatChecked": true,
+      "model": "1519367-01",
+      "needsCatalogPhoto": false,
+      "notes": [
+        "O EAN 617885039218 também aparece no SKU 58335 com outra referência."
+      ],
+      "officialGallerySource": "PowerA",
+      "officialPhotos": [
+        "https://media.accobrands.com/media/560-560/520667.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/520666.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/520668.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/520670.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/520669.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/520671.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/520672.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/520674.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/520673.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/520665.jpg?width=1000px&height=1000px"
+      ],
+      "photos": [
+        "https://media.accobrands.com/media/560-560/520667.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/520666.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/520668.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/520670.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/520669.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/520671.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/520672.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/520674.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/520673.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/520665.jpg?width=1000px&height=1000px"
+      ],
+      "reason": "Referência 1519367-01 confirmada pela PowerA",
+      "referenceConfirmed": true,
+      "referenceEvidence": "Referência 1519367-01",
+      "reviewMatch": false,
+      "shopifyMatchSources": [],
+      "source": "PowerA",
+      "title": "Controle com fio Power-A para XBOX Serie X|S - Azul",
+      "titleCompatible": false,
+      "unreliableBarcode": true,
+      "url": "https://www.powera.com/pt-br/p/xbox/xbox-series-xs/controles/com-fio/controle-com-fio-power-a-para-xbox-azul-1519367-01/",
+      "validationVersion": 13,
+      "variantUnconfirmed": false
+    },
+    "handle": "controle-powera-xbox-serie-x-s-vermelho-com-fio-1519366-01",
+    "searchVersion": 29,
+    "selected": [],
+    "sku": "58334",
+    "title": "CONTROLE POWERA XBOX SERIE X/S AZUL COM FIO - 1519367-01",
+    "titleSource": "catalog",
+    "variant": "",
+    "vendor": "POWERA"
+  },
+  {
+    "barcode": "617885053917",
+    "candidates": [
+      {
+        "plausible": false,
+        "reason": "Referência XBGP0169-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "Controle Avançado com fio Power-A para XBOX Serie X|S - Raio",
+        "url": "https://www.powera.com/pt-br/p/xbox/xbox-series-xs/controles/com-fio/advantage-wired-controller-for-xbox-arc-lightning-xbgp0169-01/"
+      },
+      {
+        "plausible": false,
+        "reason": "Referência XBGP0169-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "Advantage Wired Controller for Xbox Series X|S - Arc Lightning",
+        "url": "https://www.powera.com/p/xbox/xbox-series-xs/controllers/wired/advantage-wired-controller-for-xbox-arc-lightning-xbgp0169-01/"
+      },
+      {
+        "plausible": false,
+        "reason": "Referência XBGP0169-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "アドバンテージ有線コントローラー　Xbox Series X|S用-アークライトニング",
+        "url": "https://www.powera.com/ja-jp/p/xbox/xbox-series-xs/xbox-%E3%82%B7%E3%83%AA%E3%83%BC%E3%82%BA-x-%E3%81%BE%E3%81%9F%E3%81%AF%E3%82%B7%E3%83%AA%E3%83%BC%E3%82%BA-s-%E3%82%B3%E3%83%B3%E3%83%88%E3%83%AD%E3%83%BC%E3%83%A9/xbox-%E3%82%B7%E3%83%AA%E3%83%BC%E3%82%BA-x-%E3%81%BE%E3%81%9F%E3%81%AF%E3%82%B7%E3%83%AA%E3%83%BC%E3%82%BA-s-%E3%81%AE%E6%9C%89%E7%B7%9A%E3%82%B3%E3%83%B3%E3%83%88%E3%83%AD%E3%83%BC%E3%83%A9%E3%83%BC/advantage-wired-controller-for-xbox-arc-lightning-xbgp0169-01/"
+      }
+    ],
+    "catalogChoice": "[\"controle-powera-xbox-serie-x-s-vermelho-com-fio-1519366-1\",\"\"]",
+    "catalogChoiceConfirmed": false,
+    "catalogPhotos": [],
+    "description": "XBGP0169-01 - CONTROLE AVANÇADO COM FIO PARA XBOX SERIE X|S; RAIO - POWERA ELEVE SUA EXPERIÊNCIA DE JOGO COM O CONTROLE AVANÇADO COM FIO POWER-A PARA XBOX SERIE X|S - RAIO. LICENCIADO OFICIALMENTE PELA XBOX E EQUIPADO COM BOTÕES PROGRAMÁVEIS, TRAVAS DE GATILHO DE 3 POSIÇÕES, CABO USB-C EXTRALONGO DE 3 METROS E MUITOS OUTROS RECURSOS. BOTÕES PERSONALIZÁVEIS: GANHE UMA VANTAGEM SOBRE OS ADVERSÁRIOS COM OS BOTÕES PERSONALIZÁVEIS QUE VOCÊ PODE PROGRAMAR DURANTE A PARTIDA, SEM TER QUE ACESSAR AS CONFIGURAÇÕES DO CONSOLE TRAVAS DE GATILHO DE 3 POSIÇÕES: AJUSTE A DISTÂNCIA DE ACIONAMENTO DOS GATILHOS COM TRÊS POSIÇÕES DIFERENTES PARA REALIZAR AÇÕES MAIS RÁPIDAS NOS SEUS JOGOS FPS FAVORITOS OU ACELERAR AO MÁXIMO EM JOGOS DE CORRIDA. MOTORES DUPLOS DE VIBRAÇÃO: LEVE SUA EXPERIÊNCIA DE JOGO A UM NOVO NÍVEL COM VIBRAÇÕES REALISTAS QUE DÃO VIDA AOS MUNDOS VIRTUAIS. GATILHOS IMPULSE IMERSIVOS: FORNECEM FEEDBACK VIBRATÓRIO REATIVO POR MEIO DE MOTORES INTEGRADOS, PARA QUE VOCÊ POSSA SENTIR A AÇÃO DO JOGO.* CABO USB-C EXTRA LONGO: 3 METROS DE COMPRIMENTO PARA MAIOR CONFORTO E FLEXIBILIDADE EM COMPARAÇÃO COM CABOS MAIS CURTOS. DESIGN ERGONÔMICO: LEVE E CONFORTÁVEL, COM GRIP TEXTURIZADO EM PADRÃO DE DIAMANTES PARA LONGAS SESSÕES DE JOGOS. CONTROLE PRECISO E SUAVE: ANALÓGICOS CALIBRADOS COM PRECISÃO E ANÉIS ANTIFRICÇÃO QUE GARANTEM MAIOR CONTROLE DURANTE AS PARTIDAS. COMPATÍVEL COM HEADSET: CONECTE SEU HEADSET FAVORITO POR MEIO DA ENTRADA ESTÉREO DE 3,5 MM. OFICIALMENTE LICENCIADO PARA XBOX SERIES X|S E COMPATÍVEL COM XBOX ONE E WINDOWS 10/11. APLICATIVO POWERA GAMER HQ: TESTE E CALIBRE SEU CONTROLE COM O APLICATIVO OFICIAL GRATUITO. *A COMPATIBILIDADE COM OS GATILHOS IMPULSE VARIA DE ACORDO COM O JOGO.",
+    "gallery": {
+      "barcode": "",
+      "brand": "PowerA - br",
+      "brandConfirmed": true,
+      "confirmedVariant": true,
+      "convertedBackdrop": true,
+      "corroboratingSources": [],
+      "directReference": true,
+      "duplicatePhotos": {},
+      "exactBarcode": false,
+      "explicitCodes": [
+        "XBGP0219-01"
+      ],
+      "identityConflict": false,
+      "mixedFormatChecked": true,
+      "model": "XBGP0169-01",
+      "needsCatalogPhoto": false,
+      "notes": [],
+      "officialGallerySource": "PowerA",
+      "officialPhotos": [
+        "https://media.accobrands.com/media/560-560/503715.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503712.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503711.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503714.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503713.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503716.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503717.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503718.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503719.jpg?width=1000px&height=1000px"
+      ],
+      "photos": [
+        "https://media.accobrands.com/media/560-560/503715.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503712.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503711.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503714.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503713.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503716.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503717.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503718.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503719.jpg?width=1000px&height=1000px"
+      ],
+      "reason": "Referência XBGP0169-01 confirmada pela PowerA",
+      "referenceConfirmed": true,
+      "referenceEvidence": "Referência XBGP0169-01",
+      "reviewMatch": false,
+      "shopifyMatchSources": [],
+      "source": "PowerA",
+      "title": "Controle Avançado com fio Power-A para XBOX Serie X|S - Raio",
+      "titleCompatible": false,
+      "unreliableBarcode": false,
+      "url": "https://www.powera.com/pt-br/p/xbox/xbox-series-xs/controles/com-fio/advantage-wired-controller-for-xbox-arc-lightning-xbgp0169-01/",
+      "validationVersion": 13,
+      "variantUnconfirmed": false
+    },
+    "handle": "controle-powera-xbox-serie-x-s-vermelho-com-fio-1519366-1",
+    "searchVersion": 29,
+    "selected": [],
+    "sku": "58336",
+    "title": "CONTROLE POWERA XBOX SERIE X/S RAIO COM FIO - XBGP0169-01",
+    "titleSource": "catalog",
+    "variant": "",
+    "vendor": "POWERA"
+  },
+  {
+    "barcode": "617885059315",
+    "candidates": [
+      {
+        "reason": "A página não confirma a referência do produto.",
+        "review": true,
+        "source": "Amazon",
+        "title": "Controle com fio - Power A - para XBOX Série X | S - Verde Celestial",
+        "url": "https://www.amazon.com.br/dp/B0C8M8KNV1"
+      },
+      {
+        "plausible": false,
+        "reason": "Referência XBGP0190-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "Controle Avançado com fio Power-A para XBOX Serie X|S - Verde Celestial",
+        "url": "https://www.powera.com/pt-br/p/xbox/xbox-series-xs/controles/com-fio/advantage-wired-controller-for-xbox-celestial-green-xbgp0190-01/"
+      },
+      {
+        "plausible": false,
+        "reason": "Referência XBGP0190-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "Advantage Wired Controller for Xbox Series X|S - Celestial Green",
+        "url": "https://www.powera.com/p/xbox/xbox-series-xs/controllers/wired/advantage-wired-controller-for-xbox-celestial-green-xbgp0190-01/"
+      },
+      {
+        "plausible": false,
+        "reason": "Referência XBGP0190-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "アドバンテージ有線コントローラー -セレスティアルグリーン Xbox Series X|S用",
+        "url": "https://www.powera.com/ja-jp/p/xbox/xbox-series-xs/xbox-%E3%82%B7%E3%83%AA%E3%83%BC%E3%82%BA-x-%E3%81%BE%E3%81%9F%E3%81%AF%E3%82%B7%E3%83%AA%E3%83%BC%E3%82%BA-s-%E3%82%B3%E3%83%B3%E3%83%88%E3%83%AD%E3%83%BC%E3%83%A9/xbox-%E3%82%B7%E3%83%AA%E3%83%BC%E3%82%BA-x-%E3%81%BE%E3%81%9F%E3%81%AF%E3%82%B7%E3%83%AA%E3%83%BC%E3%82%BA-s-%E3%81%AE%E6%9C%89%E7%B7%9A%E3%82%B3%E3%83%B3%E3%83%88%E3%83%AD%E3%83%BC%E3%83%A9%E3%83%BC/advantage-wired-controller-for-xbox-celestial-green-xbgp0190-01/"
+      }
+    ],
+    "catalogChoice": "[\"controle-powera-xbox-serie-x-s-vermelho-com-fio-1519366-2\",\"\"]",
+    "catalogChoiceConfirmed": false,
+    "catalogPhotos": [],
+    "description": "XBGP0190-01 - CONTROLE AVANÇADO COM FIO PARA XBOX SERIE X|S; VERDE - POWERA ELEVE SUA EXPERIÊNCIA DE JOGO COM O CONTROLE AVANÇADO COM FIO POWER-A PARA XBOX SERIE X|S - VERDE CELESTIAL. LICENCIADO OFICIALMENTE PELA XBOX E EQUIPADO COM BOTÕES PROGRAMÁVEIS, TRAVAS DE GATILHO DE 3 POSIÇÕES, CABO USB-C EXTRALONGO DE 3 METROS E MUITOS OUTROS RECURSOS. BOTÕES PERSONALIZÁVEIS: GANHE UMA VANTAGEM SOBRE OS ADVERSÁRIOS COM OS BOTÕES PERSONALIZÁVEIS QUE VOCÊ PODE PROGRAMAR DURANTE A PARTIDA, SEM TER QUE ACESSAR AS CONFIGURAÇÕES DO CONSOLE TRAVAS DE GATILHO DE 3 POSIÇÕES: AJUSTE A DISTÂNCIA DE ACIONAMENTO DOS GATILHOS COM TRÊS POSIÇÕES DIFERENTES PARA REALIZAR AÇÕES MAIS RÁPIDAS NOS SEUS JOGOS FPS FAVORITOS OU ACELERAR AO MÁXIMO EM JOGOS DE CORRIDA. MOTORES DUPLOS DE VIBRAÇÃO: LEVE SUA EXPERIÊNCIA DE JOGO A UM NOVO NÍVEL COM VIBRAÇÕES REALISTAS QUE DÃO VIDA AOS MUNDOS VIRTUAIS. GATILHOS IMPULSE IMERSIVOS: FORNECEM FEEDBACK VIBRATÓRIO REATIVO POR MEIO DE MOTORES INTEGRADOS, PARA QUE VOCÊ POSSA SENTIR A AÇÃO DO JOGO.* CABO USB-C EXTRA LONGO: 3 METROS DE COMPRIMENTO PARA MAIOR CONFORTO E FLEXIBILIDADE EM COMPARAÇÃO COM CABOS MAIS CURTOS. DESIGN ERGONÔMICO: LEVE E CONFORTÁVEL, COM GRIP TEXTURIZADO EM PADRÃO DE DIAMANTES PARA LONGAS SESSÕES DE JOGOS. CONTROLE PRECISO E SUAVE: ANALÓGICOS CALIBRADOS COM PRECISÃO E ANÉIS ANTIFRICÇÃO QUE GARANTEM MAIOR CONTROLE DURANTE AS PARTIDAS. COMPATÍVEL COM HEADSET: CONECTE SEU HEADSET FAVORITO POR MEIO DA ENTRADA ESTÉREO DE 3,5 MM. OFICIALMENTE LICENCIADO PARA XBOX SERIES X|S E COMPATÍVEL COM XBOX ONE E WINDOWS 10/11. APLICATIVO POWERA GAMER HQ: TESTE E CALIBRE SEU CONTROLE COM O APLICATIVO OFICIAL GRATUITO. *A COMPATIBILIDADE COM OS GATILHOS IMPULSE VARIA DE ACORDO COM O JOGO.",
+    "gallery": {
+      "barcode": "",
+      "brand": "PowerA - br",
+      "brandConfirmed": true,
+      "confirmedVariant": true,
+      "convertedBackdrop": true,
+      "corroboratingSources": [],
+      "directReference": true,
+      "duplicatePhotos": {},
+      "exactBarcode": false,
+      "explicitCodes": [
+        "XBGP0219-01"
+      ],
+      "identityConflict": false,
+      "mixedFormatChecked": true,
+      "model": "XBGP0190-01",
+      "needsCatalogPhoto": false,
+      "notes": [],
+      "officialGallerySource": "PowerA",
+      "officialPhotos": [
+        "https://media.accobrands.com/media/560-560/503760.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503761.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503762.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503764.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503763.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503766.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503765.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503767.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503768.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503769.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503770.jpg?width=1000px&height=1000px"
+      ],
+      "photos": [
+        "https://media.accobrands.com/media/560-560/503760.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503761.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503762.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503764.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503763.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503766.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503765.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503767.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/503768.jpg?width=1000px&height=1000px"
+      ],
+      "reason": "Referência XBGP0190-01 confirmada pela PowerA",
+      "referenceConfirmed": true,
+      "referenceEvidence": "Referência XBGP0190-01",
+      "reviewMatch": false,
+      "shopifyMatchSources": [],
+      "source": "PowerA",
+      "title": "Controle Avançado com fio Power-A para XBOX Serie X|S - Verde Celestial",
+      "titleCompatible": false,
+      "unreliableBarcode": false,
+      "url": "https://www.powera.com/pt-br/p/xbox/xbox-series-xs/controles/com-fio/advantage-wired-controller-for-xbox-celestial-green-xbgp0190-01/",
+      "validationVersion": 13,
+      "variantUnconfirmed": false
+    },
+    "handle": "controle-powera-xbox-serie-x-s-vermelho-com-fio-1519366-2",
+    "searchVersion": 29,
+    "selected": [],
+    "sku": "58337",
+    "title": "CONTROLE POWERA XBOX SERIE X/S VERDE CELESTIAL COM FIO - XBGP0190",
+    "titleSource": "catalog",
+    "variant": "",
+    "vendor": "POWERA"
+  },
+  {
+    "barcode": "617885173615",
+    "candidates": [
+      {
+        "reason": "A página não confirma a referência do produto.",
+        "review": true,
+        "source": "PowerA",
+        "title": "LucidSound LS10 Wired Gaming Headset - Midnight Surf",
+        "url": "https://www.powera.com/en-gb/p/lucidsound/gaming-headsets/multiplatform/wired/lucidsound-ls10-wired-gaming-headset-midnight-surf-cphs0626-01-CPHS0626/"
+      },
+      {
+        "plausible": false,
+        "reason": "Referência CPHS0626-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "LucidSound LS10 Headset Gamer Com Fio - Midnight Surf",
+        "url": "https://www.powera.com/pt-br/p/lucidsound/headsets-gamer/multiplataforma/headsets-multiplataforma-com-fio/lucidsound-ls10-headset-gamer-comfio-midnight-surf-cphs0626-01/"
+      },
+      {
+        "plausible": false,
+        "reason": "Referência CPHS0626-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "LucidSound LS10 Wired Gaming Headset - Midnight Surf",
+        "url": "https://www.powera.com/p/lucidsound/gaming-headsets/multiplatform/wired/lucidsound-ls10-wired-gaming-headset-midnight-surf-cphs0626-01/"
+      }
+    ],
+    "catalogChoice": "[\"headset-powera-xbox-ls10x-serie-x-s-branco-com-fio-xbhs0466-01\",\"\"]",
+    "catalogChoiceConfirmed": false,
+    "catalogPhotos": [],
+    "description": "CPHS0626-01C - LUCIDSOUND LS10 WIRED GAMING HEADSET - MIDNIGHT SURF MELHORE SUA EXPERIÊNCIA DE ÁUDIO COM O CONFORTÁVEL LUCIDSOUND LS10 HEADSET GAMER COM FIO. PROJETADO PARA O CONFORTO – ESTRUTURA ULTRALEVE, COMPATÍVEL COM O USO DE ÓCULOS E ALMOFADAS RESPIRÁVEIS, PROPORCIONANDO HORAS DE CONFORTO DURANTE AS PARTIDAS CONTROLES DE ÁUDIO DE ACESSO RÁPIDO – AJUSTE O VOLUME DIRETAMENTE NA CONCHA AURICULAR E SILENCIE O MICROFONE INSTANTANEAMENTE AO LEVANTÁ-LO, PARA QUE VOCÊ POSSA SE CONCENTRAR TOTALMENTE NA PARTIDA ÁUDIO PREMIUM – DRIVERS DE 50 MM AJUSTADOS ESPECIALMENTE PARA APRIMORAR A PERCEPÇÃO DIRECIONAL DO SOM E GARANTIR QUE VOCÊ OUÇA CADA PASSO COM PRECISÃO. COMPATÍVEL COM TECNOLOGIAS DE ÁUDIO ESPACIAL MICROFONE ARTICULADO COM FUNÇÃO FLIP-TO-MUTE – O MICROFONE INTEGRADO OFERECE COMUNICAÇÃO NÍTIDA E CRISTALINA, E PODE SER LEVANTADO PARA ATIVAR O MODO MUDO, PROPORCIONANDO UM VISUAL DISCRETO E ELEGANTE QUANDO VOCÊ NÃO ESTIVER JOGANDO CONCHAS AURICULARES GIRATÓRIAS – PERMITEM APOIAR O HEADSET CONFORTAVELMENTE NO PESCOÇO QUANDO ELE NÃO ESTIVER SENDO UTILIZADO COMPATIBILIDADE MULTIPLATAFORMA – FUNCIONA COM PLAYSTATION 5, PLAYSTATION 4, XBOX SERIES X|S, XBOX ONE, PC, DISPOSITIVOS MÓVEIS E OUTROS DISPOSITIVOS COMPATÍVEIS",
+    "gallery": {
+      "barcode": "",
+      "brand": "PowerA - br",
+      "brandConfirmed": true,
+      "confirmedVariant": false,
+      "convertedBackdrop": true,
+      "corroboratingSources": [],
+      "directReference": false,
+      "duplicatePhotos": {},
+      "exactBarcode": false,
+      "explicitCodes": [
+        "CPHS0625-01C"
+      ],
+      "identityConflict": false,
+      "mixedFormatChecked": true,
+      "model": "CPHS0626-01",
+      "needsCatalogPhoto": false,
+      "notes": [
+        "A fonte não informa todos os detalhes da variante do Shopify. Confira antes de baixar."
+      ],
+      "officialPhotos": [],
+      "photos": [
+        "https://media.accobrands.com/media/560-560/586739.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/586743.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/586744.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/586740.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/586741.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/586742.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/586745.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/586748.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/586747.jpg?width=1000px&height=1000px"
+      ],
+      "reason": "Referência CPHS0626-01 confirmada pela PowerA",
+      "referenceConfirmed": true,
+      "referenceEvidence": "Referência na fonte CPHS0626-01",
+      "reviewMatch": false,
+      "shopifyMatchSources": [],
+      "source": "PowerA",
+      "title": "LucidSound LS10 Headset Gamer Com Fio - Midnight Surf",
+      "titleCompatible": false,
+      "unreliableBarcode": false,
+      "url": "https://www.powera.com/pt-br/p/lucidsound/headsets-gamer/multiplataforma/headsets-multiplataforma-com-fio/lucidsound-ls10-headset-gamer-comfio-midnight-surf-cphs0626-01/",
+      "validationVersion": 13,
+      "variantUnconfirmed": true
+    },
+    "handle": "headset-powera-xbox-ls10x-serie-x-s-branco-com-fio-xbhs0466-01",
+    "searchVersion": 29,
+    "selected": [],
+    "sku": "58410",
+    "title": "HEADSET POWERA MULTIPLATAFORMA LS10 MIDNIGHT SURF COM FIO",
+    "titleSource": "catalog",
+    "variant": "",
+    "vendor": "POWERA"
+  },
+  {
+    "barcode": "617885173516",
+    "candidates": [
+      {
+        "reason": "A página não confirma a referência do produto.",
+        "review": true,
+        "source": "PowerA",
+        "title": "LucidSound LS10 Wired Gaming Headset - Ocean Waves",
+        "url": "https://www.powera.com/en-gb/p/lucidsound/gaming-headsets/multiplatform/wired/lucidsound-ls10-wired-gaming-headset-ocean-waves-cphs0625-01-CPHS0625/"
+      },
+      {
+        "plausible": false,
+        "reason": "Referência CPHS0625-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "LucidSound LS10 Headset Gamer Com Fio - Ocean Waves",
+        "url": "https://www.powera.com/pt-br/p/lucidsound/headsets-gamer/multiplataforma/headsets-multiplataforma-com-fio/lucidsound-ls10-headset-gamer-comfio-ocean-waves-cphs0625-01/"
+      },
+      {
+        "plausible": false,
+        "reason": "Referência CPHS0625-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "LucidSound LS10 Wired Gaming Headset - Ocean Waves",
+        "url": "https://www.powera.com/p/lucidsound/gaming-headsets/multiplatform/wired/lucidsound-ls10-wired-gaming-headset-ocean-waves-cphs0625-01/"
+      }
+    ],
+    "catalogChoice": "[\"headset-powera-xbox-ls10-midnight-surf-com-fio-cphs0626-01\",\"\"]",
+    "catalogChoiceConfirmed": false,
+    "catalogPhotos": [],
+    "description": "CPHS0625-01C - LUCIDSOUND LS10 WIRED GAMING HEADSET - OCEAN WAVES MELHORE SUA EXPERIÊNCIA DE ÁUDIO COM O CONFORTÁVEL LUCIDSOUND LS10 HEADSET GAMER COM FIO. PROJETADO PARA O CONFORTO – ESTRUTURA ULTRALEVE, COMPATÍVEL COM O USO DE ÓCULOS E ALMOFADAS RESPIRÁVEIS, PROPORCIONANDO HORAS DE CONFORTO DURANTE AS PARTIDAS CONTROLES DE ÁUDIO DE ACESSO RÁPIDO – AJUSTE O VOLUME DIRETAMENTE NA CONCHA AURICULAR E SILENCIE O MICROFONE INSTANTANEAMENTE AO LEVANTÁ-LO, PARA QUE VOCÊ POSSA SE CONCENTRAR TOTALMENTE NA PARTIDA ÁUDIO PREMIUM – DRIVERS DE 50 MM AJUSTADOS ESPECIALMENTE PARA APRIMORAR A PERCEPÇÃO DIRECIONAL DO SOM E GARANTIR QUE VOCÊ OUÇA CADA PASSO COM PRECISÃO. COMPATÍVEL COM TECNOLOGIAS DE ÁUDIO ESPACIAL MICROFONE ARTICULADO COM FUNÇÃO FLIP-TO-MUTE – O MICROFONE INTEGRADO OFERECE COMUNICAÇÃO NÍTIDA E CRISTALINA, E PODE SER LEVANTADO PARA ATIVAR O MODO MUDO, PROPORCIONANDO UM VISUAL DISCRETO E ELEGANTE QUANDO VOCÊ NÃO ESTIVER JOGANDO CONCHAS AURICULARES GIRATÓRIAS – PERMITEM APOIAR O HEADSET CONFORTAVELMENTE NO PESCOÇO QUANDO ELE NÃO ESTIVER SENDO UTILIZADO COMPATIBILIDADE MULTIPLATAFORMA – FUNCIONA COM PLAYSTATION 5, PLAYSTATION 4, XBOX SERIES X|S, XBOX ONE, PC, DISPOSITIVOS MÓVEIS E OUTROS DISPOSITIVOS COMPATÍVEIS",
+    "gallery": {
+      "barcode": "",
+      "brand": "PowerA - br",
+      "brandConfirmed": true,
+      "confirmedVariant": false,
+      "convertedBackdrop": true,
+      "corroboratingSources": [],
+      "directReference": true,
+      "duplicatePhotos": {},
+      "exactBarcode": false,
+      "explicitCodes": [
+        "CPHS0625-01C"
+      ],
+      "identityConflict": false,
+      "mixedFormatChecked": true,
+      "model": "CPHS0625-01",
+      "needsCatalogPhoto": false,
+      "notes": [
+        "A fonte não informa todos os detalhes da variante do Shopify. Confira antes de baixar."
+      ],
+      "officialPhotos": [],
+      "photos": [
+        "https://media.accobrands.com/media/560-560/586730.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/586731.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/586729.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/586732.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/586733.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/586734.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/586737.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/586736.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/586738.jpg?width=1000px&height=1000px"
+      ],
+      "reason": "Referência CPHS0625-01 confirmada pela PowerA",
+      "referenceConfirmed": true,
+      "referenceEvidence": "Referência na fonte CPHS0625-01",
+      "reviewMatch": false,
+      "shopifyMatchSources": [],
+      "source": "PowerA",
+      "title": "LucidSound LS10 Headset Gamer Com Fio - Ocean Waves",
+      "titleCompatible": false,
+      "unreliableBarcode": false,
+      "url": "https://www.powera.com/pt-br/p/lucidsound/headsets-gamer/multiplataforma/headsets-multiplataforma-com-fio/lucidsound-ls10-headset-gamer-comfio-ocean-waves-cphs0625-01/",
+      "validationVersion": 13,
+      "variantUnconfirmed": true
+    },
+    "handle": "headset-powera-xbox-ls10-midnight-surf-com-fio-cphs0626-01",
+    "searchVersion": 29,
+    "selected": [],
+    "sku": "58411",
+    "title": "HEADSET POWERA MULTIPLATAFORMA LS10 OCEAN WAVES COM FIO",
+    "titleSource": "catalog",
+    "variant": "",
+    "vendor": "POWERA"
+  },
+  {
+    "barcode": "617885150418",
+    "candidates": [
+      {
+        "plausible": false,
+        "reason": "Referência PSHS0511-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "LucidSound LS500P Headset Gamer Sem Fio para PlayStation 5 - Branco",
+        "url": "https://www.powera.com/pt-br/p/lucidsound/headsets-gamer/playstation/sem-fio/lucidsound-ls500p-headset-gamer-sem-fio-para-playstation-5-branco-pshs0511-01/"
+      },
+      {
+        "plausible": false,
+        "reason": "Referência PSHS0511-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "LucidSound LS500P Wireless Gaming Headset for PlayStation - White",
+        "url": "https://www.powera.com/p/lucidsound/gaming-headsets/playstation/wireless/lucidsound-ls500p-wireless-gaming-headset-for-playstation-white-pshs0511-01/"
+      }
+    ],
+    "catalogChoice": "[\"headset-powera-xbox-ls10x-serie-x-s-branco-com-fio-xbhs0466-1\",\"\"]",
+    "catalogChoiceConfirmed": false,
+    "catalogPhotos": [],
+    "description": "PSHS0511-01 - LUCIDSOUND LS500P HEADSET GAMER SEM FIO PARA PLAYSTATION 5 - BRANCO O HEADSET SEM FIO PARA JOGOS LUCIDSOUND LS500P PARA PLAYSTATION CONTA COM CONEXÃO SEM FIO E BLUETOOTH, DRIVERS DE 50 MM, 3 MODOS DE EQUALIZAÇÃO, CONTROLES DE ÁUDIO DE ACESSO RÁPIDO E MUITO MAIS. CONECTIVIDADE CONTÍNUA: CONECTE A UM PLAYSTATION OU PC USANDO O ADAPTADOR USB INCLUSO PARA TER UMA CONEXÃO SEM FIO DE BAIXA LATÊNCIA, OU A UM DISPOSITIVO COMPATÍVEL COM O MODO BLUETOOTH ÁUDIO APRIMORADO: MERGULHE EM SEUS JOGOS COM OS DRIVERS DE 50 MM DE AJUSTE PERSONALIZADO E 3 MODOS DE EQUALIZAÇÃO PARA ESCOLHER: SIGNATURE SOUND, BASS BOOST (REFORÇO DE GRAVES) E FPS. TRAGA SOM ESPACIAL À SUA EXPERIÊNCIA DE JOGO COM O TEMPEST 3D AUDIOTECH. CONTROLES DE ÁUDIO DE ACESSO RÁPIDO: AJUSTE COM PRATICIDADE DIVERSAS OPÇÕES DE ÁUDIO DIRETAMENTE NOS BOTÕES DA CONCHA, INCLUINDO O VOLUME DO HEADSET, O EQUILÍBRIO ENTRE JOGO E CHAT, O SILENCIAMENTO DO ÁUDIO DO JOGO E O NÍVEL DE MONITORAMENTO DO MICROFONE. CONCENTRE-SE EM VENCER A PARTIDA SEM PRECISAR MEXER EM CONTROLES INCÔMODOS. DESENVOLVIDO PARA PROPORCIONAR CONFORTO: PROJETADO PARA UM ENCAIXE SEGURO, SEM PRESSÃO E COMPATÍVEL COM ÓCULOS. CONTA COM CONCHAS RESPIRÁVEIS COM ABSORÇÃO DE UMIDADE E UMA ESTRUTURA ULTRALEVE QUE PROPORCIONA CONFORTO DURADOURO. ACESSO AO BLUETOOTH COM UM TOQUE: ALTERNE RAPIDAMENTE ENTRE O MODO SEM FIO E O BLUETOOTH APERTANDO UM SÓ BOTÃO. ACESSO FÁCIL PARA CONECTIVIDADE MÓVEL E OUTROS DISPOSITIVOS DE JOGO COMPATÍVEIS. COMPATIBILIDADE: FUNCIONA MUITO BEM COM PLAYSTATION 5, PLAYSTATION 4, PC E DISPOSITIVOS MÓVEIS. TEM GARANTIA LIMITADA DE 2 ANOS. TEMPO DE BATERIA ESTENDIDO PARA JOGO: CONSIGA ATÉ 70 HORAS DE BATERIA COM CONEXÃO VIA BLUETOOTH OU ATÉ 50 HORAS NO MODO SEM FIO POR MEIO DO ADAPTADOR USB COM UMA ÚNICA CARGA*. MICROFONE DE HASTE \"VIRAR PARA SILENCIAR\": O MICROFONE DE HASTE INTEGRADO PROPORCIONA BATE-PAPO NÍTIDO COM REDUÇÃO DE RUÍDO INTEGRADA E PODE SER VIRADO PARA SILENCIAR. MONITORAMENTO DO MICROFONE: OUÇA SUA PRÓPRIA VOZ NO HEADSET PARA SABER COMO ESTÁ SOANDO PARA SUA EQUIPE. INDICAÇÕES POR VOZ: RECEBA AVISOS SONOROS PARA SABER O NÍVEL DA BATERIA E EM QUAL MODO VOCÊ ESTÁ, ALÉM DE OUTROS COMANDOS. * OS RESULTADOS PODEM VARIAR. MUITAS VARIÁVEIS AFETAM A ESTIMATIVA DA DURAÇÃO DA BATERIA.",
+    "gallery": {
+      "barcode": "",
+      "brand": "PowerA - br",
+      "brandConfirmed": true,
+      "confirmedVariant": true,
+      "convertedBackdrop": true,
+      "corroboratingSources": [],
+      "directReference": true,
+      "duplicatePhotos": {},
+      "exactBarcode": false,
+      "explicitCodes": [
+        "PSHS0510-01"
+      ],
+      "identityConflict": false,
+      "mixedFormatChecked": true,
+      "model": "PSHS0511-01",
+      "needsCatalogPhoto": false,
+      "notes": [],
+      "officialGallerySource": "PowerA",
+      "officialPhotos": [
+        "https://media.accobrands.com/media/560-560/584901.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/584895.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/584893.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/584894.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/584896.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/584899.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/584898.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/584903.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/584897.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/584900.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/584902.jpg?width=1000px&height=1000px"
+      ],
+      "photos": [
+        "https://media.accobrands.com/media/560-560/584901.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/584895.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/584893.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/584894.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/584896.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/584898.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/584903.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/584897.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/584902.jpg?width=1000px&height=1000px"
+      ],
+      "reason": "Referência PSHS0511-01 confirmada pela PowerA",
+      "referenceConfirmed": true,
+      "referenceEvidence": "Referência PSHS0511-01",
+      "reviewMatch": false,
+      "shopifyMatchSources": [],
+      "source": "PowerA",
+      "title": "LucidSound LS500P Headset Gamer Sem Fio para PlayStation 5 - Branco",
+      "titleCompatible": false,
+      "unreliableBarcode": false,
+      "url": "https://www.powera.com/pt-br/p/lucidsound/headsets-gamer/playstation/sem-fio/lucidsound-ls500p-headset-gamer-sem-fio-para-playstation-5-branco-pshs0511-01/",
+      "validationVersion": 13,
+      "variantUnconfirmed": false
+    },
+    "handle": "headset-powera-xbox-ls10x-serie-x-s-branco-com-fio-xbhs0466-1",
+    "searchVersion": 29,
+    "selected": [],
+    "sku": "58412",
+    "title": "HEADSET POWERA PS5 LS500P LUCIDSOUND BRANCO SEM FIO - PSHS0511-0",
+    "titleSource": "catalog",
+    "variant": "",
+    "vendor": "POWERA"
+  },
+  {
+    "barcode": "617885143311",
+    "candidates": [
+      {
+        "reason": "A página não confirma a referência do produto.",
+        "review": true,
+        "source": "Amazon",
+        "title": "LucidSound Headset Gamer com Fio LS10X Gen 2 para Xbox Series X|S – Azul Indigo Fade, oficialmente licenciado, controles de áudio de fácil acesso, áudio premium e microfone boom função flip-to-mute",
+        "url": "https://www.amazon.com.br/dp/B0F189HNCF"
+      },
+      {
+        "plausible": false,
+        "reason": "Referência XBHS0467-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "LucidSound LS10X Headset Gamer com Fio para Xbox Series X|S - Indigo Fade",
+        "url": "https://www.powera.com/pt-br/p/xbox/xbox-series-xs/headsets/com-fio/lucidsound-ls10x-gen-2-wired-gaming-headset-for-xbox-indigo-fade-xbhs0467-01/"
+      },
+      {
+        "plausible": false,
+        "reason": "Referência XBHS0467-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "LucidSound LS10X Gen 2 Wired Gaming Headset for Xbox Series X|S - Indigo Fade",
+        "url": "https://www.powera.com/p/xbox/xbox-series-xs/xbox-series-xs-headsets/wired/lucidsound-ls10x-gen-2-wired-gaming-headset-for-xbox-indigo-fade-xbhs0467-01/"
+      },
+      {
+        "plausible": false,
+        "reason": "Referência XBHS0467-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "适用于 XBOX Series X|S 的  LS10X Gen 2 有线游戏耳机组 - 靛蓝褪色",
+        "url": "https://www.powera.com/zh-cn/p/xbox/xbox-series-x-s%E7%B3%BB%E5%88%97%E4%BA%A7%E5%93%81/xbox-series-x-s-%E8%80%B3%E6%9C%BA/xbox-series-xs-%E6%9C%89%E7%BA%BF%E8%80%B3%E6%9C%BA/lucidsound-ls10x-gen-2-wired-gaming-headset-for-xbox-indigo-fade-xbhs0467-01/"
+      }
+    ],
+    "catalogChoice": "[\"headset-powera-xbox-ls10x-serie-x-s-branco-com-fio-xbhs0466-3\",\"\"]",
+    "catalogChoiceConfirmed": false,
+    "catalogPhotos": [],
+    "description": "XBHS0467-01R - LS10X XBOX WIRED HEADSET WIRED HEADSET INDIGO FADE APRIMORE SEU ÁUDIO COM O LUCIDSOUND LS10X HEADSET GAMER COM FIO PARA XBOX SERIES X|S - INDIGO FADE, OFICIALMENTE LICENCIADO. ESTE HEADSET ULTRALEVE CONTA COM CONTROLES DE ÁUDIO DE ACESSO RÁPIDO E DRIVERS DE 50 MM COM AJUSTE PERSONALIZADO. PROJETADO PARA O CONFORTO: ESTRUTURA ULTRALEVE, COMPATÍVEL COM ÓCULOS E ALMOFADAS AURICULARES EM TECIDO RESPIRÁVEL PARA MAIOR CONFORTO DURANTE LONGAS SESSÕES DE JOGO. CONTROLES DE ÁUDIO DE ACESSO RÁPIDO: AJUSTE O VOLUME DIRETAMENTE NA CONCHA AURICULAR E SILENCIE O MICROFONE INSTANTANEAMENTE AO LEVANTAR A HASTE. FOQUE NA VITÓRIA, SEM PERDER TEMPO COM CONTROLES COMPLICADOS. ÁUDIO PREMIUM: DRIVERS DE 50 MM COM AJUSTE PERSONALIZADO AUMENTAM SUA PERCEPÇÃO ESPACIAL E GARANTEM QUE VOCÊ OUÇA CADA PASSO. COMPATÍVEL COM TECNOLOGIAS DE ÁUDIO ESPACIAL. MICROFONE FLIP-TO-MUTE: O MICROFONE BOOM INTEGRADO OFERECE COMUNICAÇÃO COM ÁUDIO CRISTALINO E PODE SER SILENCIADO COM UM SIMPLES MOVIMENTO DA HASTE, PROPORCIONANDO UM VISUAL DISCRETO E ELEGANTE QUANDO VOCÊ NÃO ESTÁ JOGANDO. CONCHAS AURICULARES GIRATÓRIAS: AS CONCHAS GIRAM PARA QUE O HEADSET POSSA DESCANSAR CONFORTAVELMENTE AO REDOR DO PESCOÇO QUANDO NÃO ESTIVER EM USO. OFICIALMENTE LICENCIADO: COMPATÍVEL COM XBOX SERIES X|S E XBOX ONE. TAMBÉM FUNCIONA EM PCS COM WINDOWS 10/11.",
+    "gallery": {
+      "barcode": "",
+      "brand": "PowerA - br",
+      "brandConfirmed": true,
+      "confirmedVariant": false,
+      "convertedBackdrop": true,
+      "corroboratingSources": [],
+      "directReference": false,
+      "duplicatePhotos": {},
+      "exactBarcode": false,
+      "explicitCodes": [
+        "XBHS0464-01M_1"
+      ],
+      "identityConflict": false,
+      "mixedFormatChecked": true,
+      "model": "XBHS0467-01",
+      "needsCatalogPhoto": false,
+      "notes": [
+        "A fonte não informa todos os detalhes da variante do Shopify. Confira antes de baixar."
+      ],
+      "officialPhotos": [],
+      "photos": [
+        "https://media.accobrands.com/media/560-560/569067.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/569065.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/569066.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/569063.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/569062.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/569061.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/569060.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/569064.jpg?width=1000px&height=1000px"
+      ],
+      "reason": "Referência XBHS0467-01 confirmada pela PowerA",
+      "referenceConfirmed": true,
+      "referenceEvidence": "Referência na fonte XBHS0467-01",
+      "reviewMatch": false,
+      "shopifyMatchSources": [],
+      "source": "PowerA",
+      "title": "LucidSound LS10X Headset Gamer com Fio para Xbox Series X|S - Indigo Fade",
+      "titleCompatible": false,
+      "unreliableBarcode": false,
+      "url": "https://www.powera.com/pt-br/p/xbox/xbox-series-xs/headsets/com-fio/lucidsound-ls10x-gen-2-wired-gaming-headset-for-xbox-indigo-fade-xbhs0467-01/",
+      "validationVersion": 13,
+      "variantUnconfirmed": true
+    },
+    "handle": "headset-powera-xbox-ls10x-serie-x-s-branco-com-fio-xbhs0466-3",
+    "searchVersion": 29,
+    "selected": [],
+    "sku": "58416",
+    "title": "HEADSET POWERA XBOX LS10X SERIE X/S INDIGO FADE COM FIO - XBHS046",
+    "titleSource": "catalog",
+    "variant": "",
+    "vendor": "POWERA"
+  },
+  {
+    "barcode": "617885160417",
+    "candidates": [
+      {
+        "reason": "A página não confirma a referência do produto.",
+        "review": true,
+        "source": "PowerA",
+        "title": "Protection Case for Nintendo Switch 2 - Black",
+        "url": "https://www.powera.com/en-gb/p/nintendo/nintendo-switch-2/protection/protection-case-for-nintendo-switch-2-black-nscs0552-01-NSCS0552/"
+      },
+      {
+        "reason": "A página não confirma a referência do produto.",
+        "review": true,
+        "source": "Amazon",
+        "title": "PowerA Protection Case for Nintendo Switch 2 - Black, Officially Licensed, Protective Storage, Holds up to 9 Game Cards and 2 microSD Express Cards, Integrated Play Stand",
+        "url": "https://www.amazon.com.br/dp/B0FR9MHY3P"
+      },
+      {
+        "plausible": false,
+        "reason": "Referência NSCS0552-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "Case de Proteção PowerA para Nintendo Switch 2 - Preta",
+        "url": "https://www.powera.com/pt-br/p/nintendo/nintendo-switch-2/prote%C3%A7%C3%A3o-do-nintendo-switch-2/protection-case-for-nintendo-switch-2-black-nscs0552-01c/"
+      },
+      {
+        "plausible": false,
+        "reason": "Referência NSCS0552-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "Protection Case for Nintendo Switch 2 - Black",
+        "url": "https://www.powera.com/p/nintendo/nintendo-switch-2/protection/protection-case-for-nintendo-switch-2-black-nscs0552-01/"
+      }
+    ],
+    "catalogChoice": "[\"case-powera-nintendo-fortnite-nscs0603-01\",\"\"]",
+    "catalogChoiceConfirmed": false,
+    "catalogPhotos": [],
+    "description": "NSCS0552-01C - NSW2 PROTECTION CASE LEVE SEU NINTENDO SWITCH 2 PARA TODAS AS SUAS AVENTURAS COM O ESTOJO DE PROTEÇÃO OFICIALMENTE LICENCIADO DA POWERA. POSSUI UMA ESTRUTURA EXTERNA RESISTENTE E ARMAZENAMENTO PARA ATÉ 9 CARTÕES DE JOGO. • PROTEÇÃO CONFIÁVEL: MANTENHA SEU CONSOLE SEGURO DURANTE OS DESLOCAMENTOS COM UMA CAPA EXTERNA RESISTENTE, FECHAMENTO POR ZÍPER E INTERIOR MOLDADO COM REVESTIMENTO MACIO DE PELÚCIA, PROPORCIONANDO UM ENCAIXE PERFEITO PARA O APARELHO. • ARMAZENAMENTO PARA CARTÕES DE JOGO: GUARDE COM SEGURANÇA ATÉ 9 CARTÕES DE JOGO E 2 CARTÕES MICROSD EXPRESS*. • COMPATIBILIDADE COM A FAMÍLIA NINTENDO SWITCH: COMPATÍVEL COM OS CONSOLES NINTENDO SWITCH 2, NINTENDO SWITCH E NINTENDO SWITCH OLED. • SUPORTE INTEGRADO PARA JOGAR: ABRA O PRÁTICO SUPORTE EMBUTIDO E APROVEITE FACILMENTE O MODO DE MESA (TABLETOP MODE). • LICENCIADO OFICIALMENTE: OS PRODUTOS POWERA PASSAM PELOS RIGOROSOS PROCESSOS DE TESTE E AVALIAÇÃO DA NINTENDO PARA GARANTIR A COMPATIBILIDADE COM O SISTEMA NINTENDO SWITCH 2.",
+    "gallery": {
+      "barcode": "",
+      "brand": "PowerA - br",
+      "brandConfirmed": true,
+      "confirmedVariant": false,
+      "convertedBackdrop": true,
+      "corroboratingSources": [],
+      "directReference": false,
+      "duplicatePhotos": {},
+      "exactBarcode": false,
+      "explicitCodes": [
+        "NSCS0551-01V_1"
+      ],
+      "identityConflict": false,
+      "mixedFormatChecked": true,
+      "model": "NSCS0552-01",
+      "needsCatalogPhoto": false,
+      "notes": [
+        "A fonte não informa todos os detalhes da variante do Shopify. Confira antes de baixar."
+      ],
+      "officialPhotos": [],
+      "photos": [
+        "https://media.accobrands.com/media/560-560/580102.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/580104.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/580101.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/580107.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/580103.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/580106.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/580105.jpg?width=1000px&height=1000px"
+      ],
+      "reason": "Referência NSCS0552-01 confirmada pela PowerA",
+      "referenceConfirmed": true,
+      "referenceEvidence": "Referência na fonte NSCS0552-01",
+      "reviewMatch": false,
+      "shopifyMatchSources": [],
+      "source": "PowerA",
+      "title": "Case de Proteção PowerA para Nintendo Switch 2 - Preta",
+      "titleCompatible": false,
+      "unreliableBarcode": false,
+      "url": "https://www.powera.com/pt-br/p/nintendo/nintendo-switch-2/prote%C3%A7%C3%A3o-do-nintendo-switch-2/protection-case-for-nintendo-switch-2-black-nscs0552-01c/",
+      "validationVersion": 13,
+      "variantUnconfirmed": true
+    },
+    "handle": "case-powera-nintendo-fortnite-nscs0603-01",
+    "searchVersion": 29,
+    "selected": [],
+    "sku": "58425",
+    "title": "CASE POWERA NINTENDO PRETA - NSCS0552-01C",
+    "titleSource": "catalog",
+    "variant": "",
+    "vendor": "POWERA"
+  },
+  {
+    "barcode": "617885108211",
+    "candidates": [
+      {
+        "reason": "A página não confirma a referência do produto.",
+        "review": true,
+        "source": "Amazon",
+        "title": "PowerA Controle com Fio para Xbox Series X|S - Rosa, Oficialmente licenciado, Compatível com Xbox One.",
+        "url": "https://www.amazon.com.br/dp/B0DT9V5YTW"
+      },
+      {
+        "plausible": false,
+        "reason": "Referência XBGP0378-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "Wired Controller for Xbox Series X|S - Pink",
+        "url": "https://www.powera.com/en-gb/p/xbox/xbox-series-xs/controllers/wired/wired-controller-for-xbox-pink-xbgp0378-01/"
+      }
+    ],
+    "catalogChoice": "[\"controle-powera-xbox-series-x-s-beach-vibes-sem-fio-xbgp0566-01\",\"\"]",
+    "catalogChoiceConfirmed": false,
+    "catalogPhotos": [],
+    "description": "XBGP0378-02 - XBOX WIRED CTRL USBC PINK O CONTROLE COM FIO POWERA PARA XBOX SERIES X|S OFERECE OS RECURSOS ESSENCIAIS QUE VOCÊ PRECISA PARA JOGAR NO XBOX. LICENCIADO OFICIALMENTE PELA XBOX, ESTE CONTROLE CONTA COM MOTORES DE VIBRAÇÃO DUPLA (DUAL RUMBLE MOTORS) E GATILHOS DE IMPULSO IMERSIVOS (IMMERSIVE IMPULSE TRIGGERS), PROPORCIONANDO UMA EXPERIÊNCIA MAIS REALISTA E ENVOLVENTE NOS JOGOS. COM UM DESIGN LEVE E ERGONÔMICO, ALAVANCAS ANALÓGICAS AJUSTADAS COM PRECISÃO, ANÉIS ANTIFRICÇÃO E UM CABO USB-C EXTRA LONGO DE 3 METROS (10 PÉS) INCLUSO, VOCÊ PODE JOGAR CONFORTAVELMENTE POR VÁRIAS HORAS. DESFRUTE DE BAIXA LATÊNCIA DE ENTRADA GRAÇAS À CONEXÃO COM FIO E ELIMINE A NECESSIDADE DE CARREGAR BATERIAS. O CONTROLE TAMBÉM POSSUI UMA ENTRADA DE ÁUDIO DE 3,5 MM PARA CONECTAR SEU HEADSET COM FIO FAVORITO E FUNCIONA PERFEITAMENTE EM COMPUTADORES COM WINDOWS 10 E WINDOWS 11. JOGUE COM TRANQUILIDADE CONTANDO COM UMA GARANTIA LIMITADA DE 2 ANOS. * A COMPATIBILIDADE DOS GATILHOS DE IMPULSO VARIA CONFORME O JOGO. • MOTORES DE VIBRAÇÃO DUPLA (DUAL RUMBLE MOTORS) – LEVE SUA EXPERIÊNCIA DE JOGO PARA O PRÓXIMO NÍVEL, PROPORCIONANDO FEEDBACK TÁTIL E SENSAÇÕES QUE DÃO VIDA AOS SEUS MUNDOS VIRTUAIS. • GATILHOS DE IMPULSO IMERSIVOS (IMMERSIVE IMPULSE TRIGGERS) – OFERECEM FEEDBACK HÁPTICO POR MEIO DE MOTORES INTEGRADOS, PERMITINDO QUE VOCÊ SINTA A AÇÃO DO JOGO.* • CABO USB-C EXTRA LONGO – PROPORCIONA ATÉ 3 METROS (10 PÉS) DE DISTÂNCIA PARA MAIOR CONFORTO E FLEXIBILIDADE EM COMPARAÇÃO COM CABOS MAIS CURTOS. • COMPATÍVEL COM HEADSET – CONECTE SEU HEADSET FAVORITO DE 3,5 MM POR MEIO DA ENTRADA ESTÉREO PARA FONES DE OUVIDO. • LICENCIADO OFICIALMENTE – PARA XBOX SERIES X|S, TAMBÉM COMPATÍVEL COM XBOX ONE E WINDOWS 10/11.",
+    "gallery": {
+      "barcode": "",
+      "brand": "PowerA",
+      "brandConfirmed": true,
+      "confirmedVariant": true,
+      "convertedBackdrop": true,
+      "corroboratingSources": [],
+      "directReference": false,
+      "duplicatePhotos": {},
+      "exactBarcode": false,
+      "explicitCodes": [],
+      "identityConflict": false,
+      "mixedFormatChecked": true,
+      "model": "XBGP0378-01",
+      "needsCatalogPhoto": false,
+      "notes": [
+        "O cadastro usa XBGP0378-02. Para o EAN 617885108211, a galeria oficial usa a referência XBGP0378-01."
+      ],
+      "officialGallerySource": "PowerA",
+      "officialPhotos": [
+        "https://media.accobrands.com/media/560-560/519833.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/519832.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/519831.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/519830.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/519829.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/519828.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/519827.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/519826.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/519825.jpg?width=1000px&height=1000px"
+      ],
+      "photos": [
+        "https://media.accobrands.com/media/560-560/519833.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/519832.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/519831.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/519830.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/519829.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/519828.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/519827.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/519826.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/519825.jpg?width=1000px&height=1000px"
+      ],
+      "reason": "Referência XBGP0378-01 confirmada pela PowerA",
+      "referenceConfirmed": true,
+      "referenceEvidence": "Referência equivalente XBGP0378-01",
+      "reviewMatch": false,
+      "shopifyMatchSources": [],
+      "source": "PowerA",
+      "title": "Wired Controller for Xbox Series X|S - Pink",
+      "titleCompatible": false,
+      "unreliableBarcode": false,
+      "url": "https://www.powera.com/en-gb/p/xbox/xbox-series-xs/controllers/wired/wired-controller-for-xbox-pink-xbgp0378-01/",
+      "validationVersion": 13,
+      "variantUnconfirmed": false
+    },
+    "handle": "controle-powera-xbox-series-x-s-beach-vibes-sem-fio-xbgp0566-01",
+    "searchVersion": 29,
+    "selected": [],
+    "sku": "58406",
+    "title": "CONTROLE POWERA XBOX SERIES X/S PINK COM FIO - XBGP0378-02",
+    "titleSource": "catalog",
+    "variant": "",
+    "vendor": "POWERA"
+  },
+  {
+    "barcode": "617885161018",
+    "candidates": [
+      {
+        "reason": "A página não confirma a referência do produto.",
+        "review": true,
+        "source": "Amazon",
+        "title": "PowerA Joy-Con Comfort Grip para Nintendo Switch 2 - Preto",
+        "url": "https://www.amazon.com.br/dp/B0HD6MLQV2"
+      },
+      {
+        "plausible": false,
+        "reason": "Referência NSAC0555-01 confirmada pela PowerA",
+        "review": false,
+        "source": "PowerA",
+        "title": "Joy-Con 2 Comfort Grip for Nintendo Switch 2 - Black",
+        "url": "https://www.powera.com/p/nintendo/nintendo-switch-2/accessories/joy-con-2-comfort-grip-for-nintendo-switch-2-black-nsac0555-01/"
+      }
+    ],
+    "catalogChoice": "[\"controle-powera-nintendo-advantage-mario-time-com-fio-nsgp0527-1\",\"\"]",
+    "catalogChoiceConfirmed": false,
+    "catalogPhotos": [],
+    "description": "NSAC0555-01C - POWERA JOY-CON COMFORT GRIP FOR NINTENDO SWITCH 2 - BLACK PROJETADO COM CONFORTO E FACILIDADE DE USO EM MENTE, O JOY-CON COMFORT GRIP É UM ACESSÓRIO ESSENCIAL PARA GAMERS. SEJA EM MOVIMENTO OU JOGANDO EM CASA, O COMFORT GRIP É A SOLUÇÃO IDEAL. DESIGN AERODINÂMICO COM ACABAMENTO EM PRETO FOSCO, LOGOTIPO EM PRETO BRILHANTE E ÁREA DE ADERÊNCIA TEXTURIZADA PARA MAIOR CONFORTO. • PROJETADO COM CONFORTO E FACILIDADE DE USO EM MENTE, O JOY-CON COMFORT GRIP É UM ACESSÓRIO ESSENCIAL PARA GAMERS. • LICENCIADO OFICIALMENTE PELA NINTENDO PARA O NINTENDO SWITCH 2. • DESIGN AERODINÂMICO COM ACABAMENTO EM PRETO FOSCO, LOGOTIPO EM PRETO BRILHANTE E ÁREA DE ADERÊNCIA TEXTURIZADA PARA MAIOR CONFORTO. • LUZES INDICADORAS DE JOGADOR VISÍVEIS: FACILITAM A IDENTIFICAÇÃO DO JOGADOR ATIVO. • SISTEMA DE ENCAIXE DESLIZANTE: PERMITE FIXAR CADA JOY-CON DE FORMA SEGURA E PRÁTICA.",
+    "gallery": {
+      "barcode": "",
+      "brand": "",
+      "brandConfirmed": true,
+      "confirmedVariant": false,
+      "convertedBackdrop": true,
+      "corroboratingSources": [],
+      "directReference": false,
+      "duplicatePhotos": {},
+      "exactBarcode": false,
+      "explicitCodes": [],
+      "identityConflict": false,
+      "mixedFormatChecked": true,
+      "model": "NSAC0555-01",
+      "needsCatalogPhoto": false,
+      "notes": [
+        "A fonte não informa todos os detalhes da variante do Shopify. Confira antes de baixar."
+      ],
+      "officialPhotos": [],
+      "photos": [
+        "https://media.accobrands.com/media/560-560/599697.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/599698.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/599699.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/599700.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/599701.jpg?width=1000px&height=1000px",
+        "https://media.accobrands.com/media/560-560/599696.jpg?width=1000px&height=1000px"
+      ],
+      "reason": "Referência NSAC0555-01 confirmada pela PowerA",
+      "referenceConfirmed": true,
+      "referenceEvidence": "Referência na fonte NSAC0555-01",
+      "reviewMatch": false,
+      "shopifyMatchSources": [],
+      "source": "PowerA",
+      "title": "Joy-Con 2 Comfort Grip for Nintendo Switch 2 - Black",
+      "titleCompatible": false,
+      "unreliableBarcode": false,
+      "url": "https://www.powera.com/p/nintendo/nintendo-switch-2/accessories/joy-con-2-comfort-grip-for-nintendo-switch-2-black-nsac0555-01/",
+      "validationVersion": 13,
+      "variantUnconfirmed": true
+    },
+    "handle": "controle-powera-nintendo-advantage-mario-time-com-fio-nsgp0527-1",
+    "searchVersion": 29,
+    "selected": [],
+    "sku": "58426",
+    "title": "SUPORTE POWERA NINTENDO COMFORT GRIP PRETO - NSAC0555-01C",
+    "titleSource": "catalog",
+    "variant": "",
+    "vendor": "POWERA"
+  }
+]

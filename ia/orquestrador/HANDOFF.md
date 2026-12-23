@@ -1,0 +1,6 @@
+# Orquestrador — Marketplace cadastro
+Resumo histórico dos chats arquiváveis. Conferir Git e repasse específico antes de retomar. Sem execução pendente autorizada.
+Base b41208c. Ler Fluxo-de-anuncios.md e só o HANDOFF da frente em ia/ (painel-anuncios, shopify-fotos ou qa-ecossistema). Validar pendências antigas antes de agir.
+Fotos por SKU 0.7.10 já trata qualidade, duplicatas e variantes na extensão. Não reaplicar plano antigo sem conferir código. Shopify publicado ainda exige revisão manual conforme Auditoria-Syma-acoes.md (57877 foto 7, 58484 fotos 7–13, 58584 foto 3). Conferir estado atual antes de qualquer alteração.
+Usar auditoria completa para textos, relatório só de fotos gerou falsos positivos. Conferir aplicação no Vendas de 58430/58431/58438 e sincronização pública de 58048/58388/58520/58532 e 58533 (1851). Manter 11983 bloqueado até validar referência, EAN e volume (foto 17 ml).
+Painel-de-anuncios.html e painel.test.cjs têm mudanças locais de envio em um clique. Preservar. Piloto ainda sem autorização: simulação mostrou risco de duplicar fila ao reenviar após POST salvo sem resposta. Verificar envio e F5 reutilizaram attemptId. Testar sem lote real. QA inclui segurança local, credenciais e entradas adversas.
