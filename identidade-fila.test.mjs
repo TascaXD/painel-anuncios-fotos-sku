@@ -3,6 +3,37 @@ import test from "node:test";
 import { capacityAssessment, checkPhotoVariant, evaluateMatch, productReference, variantConflict } from "./extensao/matching.js";
 import { validateGallery } from "./extensao/sources.js";
 
+test("galerias de console exigem edição e página conferidas", () => {
+  for (const [barcode, title, id, offered] of [
+    ["196388591015", "Controle Xbox Ice Breaker EP2-29571", "1030028", "Controle Microsoft Ice Breaker para Xbox"],
+    ["196388590995", "Controle Xbox Storm Breaker EP2-40576", "1030027", "Controle Microsoft Storm Breaker para Xbox"],
+    ["711719587910", "Headset Sony PS5 Pulse Elite Midnight Black", "697723", "Headset Sony PS5 Pulse Elite Midnight Black"]
+  ]) {
+    const item = { title, barcode };
+    const g = { title: offered, source: "KaBuM", url: "https://www.kabum.com.br/produto/" + id,
+      photos: ["https://images.kabum.com.br/a.jpg"], descriptions: [], explicitCodes: [] };
+    assert.equal(validateGallery(g, item, true).reviewedModel, true);
+    assert.throws(() => validateGallery({ ...g, url: g.url + "8" }, item, true));
+    assert.throws(() => validateGallery({ ...g, barcode: "711719588276" }, item, true));
+  }
+  assert.match(checkPhotoVariant({title:"Controle Xbox Storm Breaker"}, {title:"Controle Xbox Deep Pink EP2-40576"}).conflict, /edição/);
+  assert.match(checkPhotoVariant({title:"Headset Sony Pulse Elite"}, {title:"Headset Pulse 3D"}).conflict, /Elite/);
+  assert.match(checkPhotoVariant({title:"Headset Sony Pulse Elite"}, {title:"Almofadas para Pulse Elite"}).conflict, /almofadas/);
+  assert.match(checkPhotoVariant({title:"Controle Xbox Forza Horizon EP2-42280"}, {title:"Xbox Forza Horizon 5"}).conflict, /edição/);
+});
+
+test("Portal preto mantém só o produto, sem o PS5, e Forza exige a edição 6", () => {
+  const portal = {title:"Sony Portal Midnight Black", barcode:"711719588276"};
+  const photos = [115,116,117,118,119,120].map(n => "https://images.kabum.com.br/portal_1736940" + n + "_gg.jpg");
+  const page = {title:"PlayStation Portal Reprodutor Remoto Midnight Black", source:"KaBuM",
+    url:"https://www.kabum.com.br/produto/697721", photos, explicitCodes:[], descriptions:[]};
+  assert.deepEqual(validateGallery(page, portal, true).photos, photos.slice(0,3));
+  const xbox = {title:"Controle Xbox Forza Horizon Edição Limitada EP2-42280", barcode:"196388601073"};
+  const forza = {...page, source:"Amazon", url:"https://www.amazon.com.br/dp/B0H8Q974PL", title:"Controle Xbox Forza Horizon 6"};
+  assert.ok(validateGallery(forza, xbox, true).reviewedModel);
+  assert.throws(() => validateGallery({...forza,title:"Controle Xbox Forza Horizon 5"}, xbox, true));
+});
+
 test("referências truncadas usam apenas o código completo compatível da descrição", () => {
   for (const [part, full] of [["912-V3", "912-V397-1008"], ["PVPCR30508GB128", "PVPCR30508GB128B2F"],
     ["ARGBSF3", "ARGBSF3360BR"], ["R5-WC-EURUS-240B-223", "R5-WC-EURUS-240B-2230"]]) {

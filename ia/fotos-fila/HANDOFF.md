@@ -1,3 +1,5 @@
 Base 48353b3. Extensão 0.7.11. Reproduzidos modelos divergentes e galerias misturadas na fila de 35 itens do Opera. Corrigidas identidade, fontes, migração, deduplicação e preservação da seleção na suplementação. Suíte de navegador passou após ajuste da versão de deduplicação. Próxima ação é validar as últimas fontes e a fila ativa.
 Correção dos três prints na 0.7.12. Motivo explícito VP2AB2A versus VP2AB4A, mensagens de fundo/carregamento/resolução distintas, detalhes técnicos recolhidos e retirada de avisos sobre fontes alternativas quando há fotos. 59 testes Node e Chromium com teste visível do diálogo aprovados. Recarregar a extensão no Opera aplica a versão. A conversão de fundo permanece limitada aos fundos tratáveis pelo algoritmo.
 
+0.7.16. Chromium isolado, fila v42, 58594/58596/58697/58698/58699 com 7/3/2/3/3 fotos, 18 JPEG validados e cinco trocas de fonte. 58597 fora do escopo.
+Aviso ao abrir e reativar, consulta manual e falha de rede testados. Remoto versao.json ainda 0.7.15. ZIP local inclui edições preexistentes da busca e catálogo, sem publicação.

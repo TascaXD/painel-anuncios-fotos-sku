@@ -36,7 +36,8 @@ let bulkDownloading = false;
 const elements = new Map();
 const jobs = new Map();
 const photoReviews = new Set();
-const searchVersion = 42;
+const searchVersion = 43;
+const consoleRetests = new Map([["58594", 7], ["58596", 3], ["58697", 2], ["58698", 3], ["58699", 3]]);
 const angleRetests = new Set(["58546", "39781", "58384", "58380", "58547", "24615", "58430", "58431", "11983"]);
 const incompleteGalleryRetests = new Set(["58430", "58431", "58436"]);
 const numericReferenceChecks = new Set(["20899", "57615"]);
@@ -642,10 +643,13 @@ function scheduleSearches(items = state.queue, force = false, supplement = false
       galleryReady(item) && item.gallery.photos.length;
     const refreshAngles = galleryReady(item) && !item.gallery.fromShopifyCatalog &&
       (angleRetests.has(item.sku) || galleryNeedsAngles(item.gallery));
-    const keepPrevious = [37, 38, 39, 40, 41].includes(item.searchVersion) || (previousGalleryReady ||
+    const keepPrevious = [37, 38, 39, 40, 41, 42].includes(item.searchVersion) || (previousGalleryReady ||
       item.searchVersion === 36 && galleryReady(item)) && !refreshAngles;
-    const refreshIncomplete = item.searchVersion !== searchVersion && (auditedPhotoSku(item.sku) ||
-      incompleteGalleryRetests.has(item.sku) && (!galleryReady(item) || item.gallery.photos.length < 2));
+    const refreshConsole = consoleRetests.has(item.sku) && !item.gallery?.manual && !item.gallery?.fromShopifyCatalog &&
+      !item.selected?.length && !item.exported && (!galleryReady(item) || galleryPending(item.gallery) ||
+        item.gallery.photos.length < consoleRetests.get(item.sku));
+    const refreshIncomplete = item.searchVersion !== searchVersion && (refreshConsole || item.searchVersion !== 42 &&
+      (auditedPhotoSku(item.sku) || incompleteGalleryRetests.has(item.sku) && (!galleryReady(item) || item.gallery.photos.length < 2)));
     if (!force && ((keepPrevious && !refreshIncomplete) || item.searchVersion === searchVersion || (!item.title && statusBySku.has(item.sku)))) continue;
     statusBySku.delete(item.sku);
     delete item.galleryAssessment;
@@ -736,6 +740,15 @@ async function searchItem(item, job) {
   const identityConflicts = new Set();
   const previous = item.gallery;
   const candidates = new Map(found.map((candidate) => [candidate.url, candidate]));
+  if (consoleRetests.has(item.sku)) {
+    const keys = new Set(found.map(candidate => identify(candidate.url)?.key));
+    for (const old of alternatives.values()) {
+      const page = identify(old.url);
+      if (!page || keys.has(page.key) || old.url === previous?.url) continue;
+      candidates.set(page.url, { ...page, title: old.title });
+      keys.add(page.key);
+    }
+  }
   if (previous && !previous.fromShopifyCatalog && !candidates.has(previous.url)) {
     candidates.set(previous.url, { url: previous.url, title: previous.title, source: previous.source });
   }
@@ -784,12 +797,17 @@ async function searchItem(item, job) {
     const preferredGallery = preferred && !preferred.partNumberEvidence && !preferred.pendingPartNumber && !preferred.needsCatalogPhoto
       ? preferred : null;
     const options = preferredGallery ? [preferredGallery, ...verified.filter(({ url }) => url !== preferredGallery.url)] : verified;
-    const best = await chooseGallery(options, signal, [], { preferredUrl: preferredGallery?.url,
+    let best = await chooseGallery(options, signal, [], { preferredUrl: preferredGallery?.url,
       onUnavailable(url, reason) {
         const candidate = alternatives.get(url);
         if (candidate) alternatives.set(url, { ...candidate, reason, stage: "Rejeitada", review: true, plausible: false });
       }
     });
+    // Uma capa com EAN não deve esconder uma galeria já conferida da mesma edição.
+    if (consoleRetests.has(item.sku) && !preferredGallery && best?.photos.length === 1 && best.exactBarcode) {
+      const richer = await chooseGallery(options.filter(g => g.reviewedModel && g.photos.length > 1 && !galleryPending(g)), signal);
+      if (richer?.photos.length > 1) best = richer;
+    }
     return { galleries, verified, best };
   };
   const initial = await inspect([...candidates.values()]);
@@ -927,9 +945,7 @@ function renderAlternatives(item) {
   const job = jobs.get(item.sku);
   const current = (item.candidates || []).find(option => option.url === item.gallery?.url);
   if (current) {
-    const stage = item.gallery.variantApproved ? "Confirmada pelo operador" : current.stage;
-    alternatives.append(node("p", ["Fonte atual", current.source, current.entryReason || "Busca inicial",
-      stage, current.reason].filter(Boolean).join(" · "), "subtle"));
+    alternatives.append(node("p", "Fonte atual · " + current.source, "subtle"));
   }
   const otherSources = (item.candidates || []).filter(option => option.url !== item.gallery?.url &&
     !taiffGlossOtherColor(item, option.title));
@@ -1002,9 +1018,11 @@ async function replaceSource(item, url, html) {
       const extracted = html
         ? validateGallery(extractProductGallery(new DOMParser().parseFromString(html, "text/html"), url), product)
         : await loadGallery(url, product, { signal: job.controller.signal });
-      const gallery = await chooseGallery([{ ...extracted, needsCatalogPhoto: false }], job.controller.signal, item.catalogPhotos || []);
+      let unavailable;
+      const gallery = await chooseGallery([{ ...extracted, needsCatalogPhoto: false }], job.controller.signal, item.catalogPhotos || [],
+        { onUnavailable: (_, reason) => { unavailable = reason; } });
       job.controller.signal.throwIfAborted();
-      if (!gallery) throw new Error("Não encontrei fotos com fundo branco nesta fonte.");
+      if (!gallery) throw new Error(unavailable || "Nenhuma foto utilizável nesta fonte.");
       if (!galleryPending(gallery) && gallery.notes?.length && !confirm([gallery.title, ...gallery.notes, "Usar esta galeria mesmo assim?"].join("\n\n"))) return;
       gallery.manual = true;
       const previous = item.gallery;
@@ -1308,30 +1326,46 @@ if (queueChanged) save().catch((error) => report(error.message));
 renderQueue();
 scheduleSearches();
 void reviewSavedPhotoCopies([...state.queue]);
+const versionButton = get("#check-version");
+const currentVersion = chrome.runtime.getManifest().version;
+versionButton.textContent = "v" + currentVersion;
+versionButton.addEventListener("click", () => verifyExtensionUpdate(true));
+chrome.runtime.onMessage.addListener(message => {
+  if (message.type === "check-extension-update") void verifyExtensionUpdate();
+});
 void verifyExtensionUpdate();
 
-async function verifyExtensionUpdate() {
-  const currentVersion = chrome.runtime?.getManifest?.().version;
-  const update = await checkForUpdate({ currentVersion });
-  if (!update.available) return;
+async function verifyExtensionUpdate(manual = false) {
+  if (versionButton.disabled) return;
+  versionButton.disabled = true;
+  let failed = false;
+  const local = await checkForUpdate({ currentVersion, url: chrome.runtime.getURL("manifest.json") });
+  const update = local.available ? local : await checkForUpdate({ currentVersion, onFailure: () => { failed = true; } });
+  versionButton.disabled = false;
+  versionButton.textContent = "v" + currentVersion + (failed ? " · Tentar novamente" : "");
+  if (!update.available) {
+    if (manual) report(failed ? "Não foi possível consultar a versão publicada." : "Você já usa a versão mais recente disponível.");
+    return;
+  }
   const banner = get("#update-banner");
   if (!banner) return;
   get("#update-banner-title").textContent =
-    `Nova versão ${update.version} disponível (atual: ${currentVersion}). Atualize a extensão e clique em Recarregar.`;
+    local.available ? `Versão ${update.version} na pasta. Clique em Recarregar no gerenciador de extensões.` :
+      `Versão ${update.version} disponível. Atualize os arquivos da extensão e clique em Recarregar.`;
   const notes = get("#update-banner-notes");
   notes.textContent = update.notes;
   notes.hidden = !update.notes;
   const targetUrl = extensionsPageUrl();
-  get("#open-extensions")?.addEventListener("click", async () => {
+  get("#open-extensions").onclick = async () => {
     try {
       await chrome.tabs.create({ url: targetUrl });
     } catch {
       await navigator.clipboard?.writeText(targetUrl).catch(() => {});
       report(`Abra ${targetUrl} no navegador e clique em Recarregar.`);
     }
-  });
-  get("#dismiss-update")?.addEventListener("click", () => {
+  };
+  get("#dismiss-update").onclick = () => {
     banner.hidden = true;
-  });
+  };
   banner.hidden = false;
 }

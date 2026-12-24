@@ -17,16 +17,18 @@ export async function checkForUpdate({
   fetchImpl = globalThis.fetch,
   url = VERSION_CHECK_URL,
   timeoutMs = 5000,
+  onFailure,
 } = {}) {
   if (!currentVersion || typeof fetchImpl !== "function") return { available: false };
   const controller = typeof AbortController === "function" ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
     const response = await fetchImpl(url, { cache: "no-store", signal: controller?.signal });
-    if (!response?.ok) return { available: false };
+    if (!response?.ok) throw new Error("Consulta indisponível");
     const data = await response.json();
     const remoteVersion = typeof data?.version === "string" ? data.version.trim() : "";
-    if (!remoteVersion || compareVersions(remoteVersion, currentVersion) <= 0) {
+    if (!/^\d+(?:\.\d+){1,3}$/.test(remoteVersion)) throw new Error("Versão inválida");
+    if (compareVersions(remoteVersion, currentVersion) <= 0) {
       return { available: false };
     }
     return {
@@ -35,6 +37,7 @@ export async function checkForUpdate({
       notes: typeof data?.notes === "string" ? data.notes.trim() : "",
     };
   } catch {
+    onFailure?.();
     return { available: false };
   } finally {
     if (timer) clearTimeout(timer);

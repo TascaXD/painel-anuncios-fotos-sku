@@ -94,6 +94,11 @@ function documentedMemoryGallery(item, url) {
 }
 
 const catalogLinks = {
+  "711719587910": ["https://www.kabum.com.br/produto/697723", "https://www.amazon.com.br/dp/B0DSWL1FH8"],
+  "711719588276": ["https://www.kabum.com.br/produto/697721", "https://www.amazon.com.br/dp/B0DSWLN6FM"],
+  "196388601073": ["https://www.amazon.com.br/dp/B0H8Q974PL", "https://www.amazon.com.br/dp/B0GXYK97YT"],
+  "196388590995": ["https://www.kabum.com.br/produto/1030027", "https://www.amazon.com.br/dp/B0FJ3R5N5D"],
+  "196388591015": ["https://www.kabum.com.br/produto/1030028", "https://www.amazon.com.br/dp/B0FLLXHPM9"],
   "7898742251513": ["https://www.ciapc.com.br/hardware/cooler/para-gabinete/fan-120mm-round5-siroco-reverse-black-r5-siroco-rv-b-2217"],
   "PVPCR30508GB128B2F": ["https://www.amazon.com.br/dp/B0HS2JZBNV"],
   "7897054601146": ["https://www.amazon.com.br/dp/B0CZS87R7Q"],
@@ -243,6 +248,11 @@ const catalogLinks = {
 
 // These pages identify the photographed variant even when their structured data omits the GTIN.
 const reviewedTitles = {
+  "711719587910": [/\bheadset\b/i, /\bpulse elite\b/i, /midnight black/i, /ps5|playstation/i],
+  "711719588276": [/playstation portal/i, /reprodutor remoto/i, /midnight black/i],
+  "196388601073": [/\bcontrole\b/i, /\bxbox\b/i, /\bforza horizon 6\b/i],
+  "196388590995": [/\bcontrole\b/i, /\bxbox\b/i, /\bstorm breaker\b/i],
+  "196388591015": [/\bcontrole\b/i, /\bxbox\b/i, /\bice breaker\b/i],
   "711719023876": [/playstation.?\s*5/i, /825\s*gb/i, /digital/i, /astro bot/i, /gran turismo 7/i],
   "7898742251643": [/round5/i, /R5-WC-EURUS-240B-2230\b/i, /240mm/i, /black|preto/i],
   "7898742251582": [/round5/i, /R5-WC-ZEPHYRO-360B-2224\b/i, /360mm/i, /black|preto/i],
@@ -269,6 +279,8 @@ function reviewedTitleMatch(item, gallery) {
   if (!Object.hasOwn(reviewedTitles, key) || item.catalogBarcodeConflict) return false;
   const page = identify(gallery.url);
   if (!page || !catalogLinks[key].some(url => identify(url)?.key === page.key)) return false;
+  if (consoleEditions.has(key) && (!consoleEditions.get(key).test(item.title) ||
+      barcodeConflict(item.barcode, gallery.barcode) || /\b(?:capa|case|pel[ií]cula|suporte)\b/i.test(gallery.title))) return false;
   if (key === "6976695091606" && !/HSC408U32C4[ -]*8G/i.test([gallery.title, gallery.model, ...gallery.descriptions].join(" "))) return false;
   return reviewedTitles[key].every(pattern => pattern.test(gallery.title));
 }
@@ -1270,7 +1282,24 @@ function fortrekReferenceSuffix(title) {
   return match?.[1] || match?.[2];
 }
 
+// Edições com fotos verificadas. O código da loja sozinho não identifica a variante.
+const consoleEditions = new Map([
+  ["711719587910", /pulse elite.*midnight black/i],
+  ["711719588276", /portal.*midnight black/i],
+  ["196388601073", /forza horizon(?: 6)?\s+edi[cç][aã]o.*EP2-42280\b/i],
+  ["196388590995", /storm breaker.*EP2-40576\b/i],
+  ["196388591015", /ice breaker.*EP2-29571\b/i]
+]);
+
 export function validateGallery(gallery, item, automatic = false, crossCheck = false) {
+  // Nas demais imagens o PS5 aparece junto do Portal ou há texto promocional.
+  const portalViews = {
+    "KaBuM:697721": /_173694011[567](?:_gg?)?\.jpg$/i,
+    "Amazon:B0DSWLN6FM": /\/51FrbPZsMGL[.]/,
+  }[identify(gallery.url)?.key];
+  if (portalViews && sameBarcode(item.barcode, "711719588276")) {
+    gallery = { ...gallery, photos: gallery.photos.filter(url => portalViews.test(new URL(url).pathname)) };
+  }
   if (!gallery.title || !gallery.photos.length) throw new Error("Não encontrei fotos de produto nesta página.");
   const expected = productReference(item);
   const catalogText = [searchPhrase(item), item.description].join(" ");
@@ -1600,7 +1629,8 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     reviewMatch: Boolean(reviewMatch || dualCharger || catalogTelevisionConflict),
     unreliableBarcode: Boolean(dualCharger || md9Catalog || reusedBarcode || catalogBarcodeConflict(item)),
     officialPhotos: !identityConflict && primaryVariant ? (declaredPhotos || []) : [],
-    referenceEvidence, titleCompatible: Boolean(comparison?.titleCompatible && !identityConflict) };
+    referenceEvidence, titleCompatible: Boolean((comparison?.titleCompatible ||
+      reviewedTitle && consoleEditions.has(searchBarcode(item))) && !identityConflict) };
   if (documentedPartNumber && !incompatible) {
     return { ...result, referenceConfirmed: false, partNumberEvidence: documentedDuley.evidence,
       referenceEvidence: `Referência ${expected} confirmada pelo distribuidor`,

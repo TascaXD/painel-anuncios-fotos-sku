@@ -27,6 +27,14 @@ const round5Direction = /\b(reverse|rv|forward|foward|fw)\b/g;
 function specificVariantConflict(expected, actual, requireEvidence = false) {
   const wanted = normalize(expected);
   const offered = normalize(actual);
+  if (/\bpulse elite\b/.test(wanted) && /\b(?:almofadas?|earpads?)\b/.test(offered) && !/\bcom almofadas?\b/.test(offered))
+    return "O anúncio é de almofadas para o headset.";
+  if (/\bpulse elite\b/.test(wanted) && /\bpulse (?:3d|explore)\b/.test(offered))
+    return "O cadastro pede Pulse Elite. Este anúncio é de outro modelo Pulse.";
+  const edition = wanted.match(/\b(?:ice breaker|storm breaker|forza horizon)\b/)?.[0];
+  if (edition && /\bxbox\b/.test(wanted) && (/\b(?:ice breaker|storm breaker|deep pink|forza horizon)\b/.test(offered) &&
+      !offered.includes(edition) || edition === "forza horizon" && /ep2 42280/.test(wanted) && /forza horizon [1-5]\b/.test(offered)))
+    return "A edição do controle Xbox é diferente da cadastrada.";
   const batteryPack = value => value.match(/\bvp2ab([24])a\b/i)?.[1];
   if (batteryPack(wanted) && batteryPack(offered) && batteryPack(wanted) !== batteryPack(offered))
     return `O cadastro pede ${batteryPack(wanted)} pilhas (VP2AB${batteryPack(wanted)}A). Este anúncio é de ${batteryPack(offered)} pilhas (VP2AB${batteryPack(offered)}A).`;

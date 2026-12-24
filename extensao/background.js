@@ -7,6 +7,7 @@ chrome.action.onClicked.addListener(async () => {
   if (existing) {
     await chrome.tabs.update(existing.tabId, { active: true });
     await chrome.windows.update(existing.windowId, { focused: true });
+    await chrome.runtime.sendMessage({ type: "check-extension-update" }).catch(() => {});
   } else {
     await chrome.tabs.create({ url: panelUrl });
   }
