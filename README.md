@@ -6,10 +6,14 @@ Conjunto de ferramentas locais para acelerar o cadastro, revisão e padronizaç�
 
 ## Prévia
 
+**Painel de anúncios** — lote de exemplo com validação de título, descrição e alertas de revisão:
+
 ![Painel de anúncios](docs/screenshots/painel-anuncios.png)
 
 <details>
-<summary>Ver mais telas (Extensão Fotos por SKU)</summary>
+<summary>Ver também: Extensão Fotos por SKU (fila de fotos, alertas e download)</summary>
+
+**Fotos por SKU** — exemplo com SKUs sem foto, galeria conferida, alertas por arquivo e seleção para download:
 
 ![Extensão Fotos por SKU](docs/screenshots/fotos-por-sku.png)
 
