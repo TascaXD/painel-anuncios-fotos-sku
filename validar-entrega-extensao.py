@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent
 REQUIRED = set("""
 background.js catalogo-inicial.csv catalogo.js gallery-quality.js image-loader.js
 kabum.js manifest.json matching.js painel.html panel-start.js photo-audit.js
-photos.js response-limits.js sources.js syma-catalog.js syma-logo.webp workspace.css workspace.js
+photos.js response-limits.js sources.js syma-catalog.js syma-logo.webp update-check.js workspace.css workspace.js
 """.split())
 
 

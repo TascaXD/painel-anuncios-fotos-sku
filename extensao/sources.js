@@ -588,8 +588,24 @@ function indexedCandidates(document, pageUrl) {
 }
 
 async function fetchDocument(url, signal) {
+  let response;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const limits = signal ? AbortSignal.any([signal, AbortSignal.timeout(7500)]) : AbortSignal.timeout(7500);
+    response = await fetch(url, { credentials: "omit", signal: limits });
+    if (attempt === 0 && response.status === 429 && !signal?.aborted) {
+      const retryAfter = Number(response.headers.get("retry-after"));
+      const delayMs = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, 3000) : 1000;
+      await response.body?.cancel?.().catch(() => {});
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => { signal?.removeEventListener("abort", onAbort); resolve(); }, delayMs);
+        const onAbort = () => { clearTimeout(timer); reject(signal.reason || new DOMException("Aborted", "AbortError")); };
+        signal?.addEventListener("abort", onAbort, { once: true });
+      });
+      continue;
+    }
+    break;
+  }
   const limits = signal ? AbortSignal.any([signal, AbortSignal.timeout(7500)]) : AbortSignal.timeout(7500);
-  const response = await fetch(url, { credentials: "omit", signal: limits });
   if (!response.ok) {
     const error = new Error(`A fonte respondeu com HTTP ${response.status}.`);
     error.sourceBlocked = response.status === 403;

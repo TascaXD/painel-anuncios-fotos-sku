@@ -514,6 +514,35 @@ test("a consulta pública informa HTTP 403 em vez de tratar o cadastro como ause
   await assert.rejects(lookupPublicSku("58584"), /HTTP 403/);
 });
 
+test("a consulta pública faz retry em HTTP 503 e usa busca HTML como fallback", async (t) => {
+  const { lookupPublicSku } = await import("./extensao/syma-catalog.js");
+  let suggestCalls = 0;
+  t.mock.method(globalThis, "fetch", async (value) => {
+    const url = new URL(value);
+    if (url.pathname === "/search/suggest.json") {
+      suggestCalls++;
+      if (suggestCalls === 1) return new Response(null, { status: 503 });
+      assert.equal(url.searchParams.get("resources[limit]"), "10");
+      return Response.json({ resources: { results: { products: [] } } });
+    }
+    if (url.pathname === "/search") {
+      return new Response('<a href="/products/controle-teste-58700">Ver</a>', { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    }
+    if (url.pathname === "/products/controle-teste-58700.js") {
+      return new Response(JSON.stringify({
+        title: "Controle Teste", vendor: "Microsoft", description: "Teste",
+        handle: "controle-teste-58700",
+        variants: [{ id: 1, sku: "58700", barcode: "196388591008" }], images: []
+      }), { headers: { "Content-Type": "text/javascript; charset=utf-8" } });
+    }
+    return new Response(null, { status: 404 });
+  });
+  const result = await lookupPublicSku("58700");
+  assert.equal(suggestCalls, 2);
+  assert.equal(result.title, "Controle Teste");
+  assert.equal(result.barcode, "196388591008");
+});
+
 test("PD590 distingue capacidade de armazenamento da ficha e velocidade", () => {
   const expected = "PEN DRIVE 64 GB MULTILASER PD590";
   const actual = "Pen Drive Twist PD590";
