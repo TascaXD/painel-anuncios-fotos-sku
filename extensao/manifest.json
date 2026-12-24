@@ -1,9 +1,16 @@
 {
   "manifest_version": 3,
   "name": "Fotos por SKU",
-  "version": "0.7.16",
+  "version": "0.7.17",
   "description": "Encontre produtos por SKU e exporte fotos de catálogo em JPEG.",
-  "permissions": ["storage", "downloads", "unlimitedStorage", "activeTab", "scripting", "contextMenus"],
+  "permissions": [
+    "storage",
+    "downloads",
+    "unlimitedStorage",
+    "activeTab",
+    "scripting",
+    "contextMenus"
+  ],
   "host_permissions": [
     "https://netcomputadores.com.br/*",
     "https://cdn.shopify.com/*",
@@ -98,6 +105,11 @@
     "https://www.google.com/*",
     "https://raw.githubusercontent.com/*"
   ],
-  "action": { "default_title": "Abrir Fotos por SKU" },
-  "background": { "service_worker": "background.js", "type": "module" }
+  "action": {
+    "default_title": "Abrir Fotos por SKU"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  }
 }
