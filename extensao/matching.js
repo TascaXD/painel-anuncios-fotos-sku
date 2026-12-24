@@ -32,6 +32,9 @@ function specificVariantConflict(expected, actual, requireEvidence = false) {
   if (/\bpulse elite\b/.test(wanted) && /\bpulse (?:3d|explore)\b/.test(offered))
     return "O cadastro pede Pulse Elite. Este anúncio é de outro modelo Pulse.";
   const edition = wanted.match(/\b(?:ice breaker|storm breaker|forza horizon)\b/)?.[0];
+  if (edition === "ice breaker" && /\bxbox\b/.test(wanted) && /\b(?:branc[oa]|white|cinza|gr[ae]y)\b/.test(offered) &&
+      !/\b(?:azul|blue|turquesa)\b/.test(offered))
+    return "O Ice Breaker é azul. A cor anunciada não corresponde à edição.";
   if (edition && /\bxbox\b/.test(wanted) && (/\b(?:ice breaker|storm breaker|deep pink|forza horizon)\b/.test(offered) &&
       !offered.includes(edition) || edition === "forza horizon" && /ep2 42280/.test(wanted) && /forza horizon [1-5]\b/.test(offered)))
     return "A edição do controle Xbox é diferente da cadastrada.";

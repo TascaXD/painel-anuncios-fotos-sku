@@ -533,7 +533,11 @@ async def main():
                 await expect(page.locator("#update-banner")).to_contain_text("99.1.0")
                 await page.locator("#dismiss-update").click()
                 await expect(page.locator("#update-banner")).to_be_hidden()
-                await browser.service_workers[0].evaluate("chrome.runtime.sendMessage({type:'check-extension-update'}).catch(()=>{})")
+                # O Chromium suspende o worker durante execuções longas.
+                sender = await browser.new_page()
+                await sender.goto(base + "manifest.json")
+                await sender.evaluate("chrome.runtime.sendMessage({type:'check-extension-update'}).catch(()=>{})")
+                await sender.close()
                 await expect(page.locator("#update-banner")).to_be_visible()
                 await page.locator("#dismiss-update").click()
                 await page.route("https://raw.githubusercontent.com/**", lambda route: route.abort())

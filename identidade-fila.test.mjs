@@ -173,3 +173,14 @@ test("Round5: fonte sem sentido de fluxo ou genérica de múltiplas variantes ex
     assert.equal(evaluateMatch(item, { title }), null);
   }
 });
+test("Ice Breaker não combina a capa branca do Mercado Livre mesmo com EP2-29571 e EAN", () => {
+  const item = {sku:"58699", title:"Controle Xbox Ice Breaker Edição Limitada - EP2-29571",
+    vendor:"Microsoft", barcode:"196388591015"};
+  const gallery = {title:"Controle joystick sem fio Microsoft Xbox EP2-29571 Xbox Series branco",
+    source:"Mercado Livre", url:"https://www.mercadolivre.com.br/p/MLB12345678",
+    model:"EP2-29571", explicitCodes:["EP2-29571"], descriptions:[], barcode:item.barcode,
+    photos:["https://http2.mlstatic.com/D_NQ_NP_667293-MLA95089199470_102025-OO.png"]};
+  assert.throws(() => validateGallery(gallery, item, true, true), /Ice Breaker/);
+  assert.equal(validateGallery(gallery, item).identityConflict, true);
+  assert.equal(validateGallery({...gallery, title:gallery.title.replace("branco","Ice Breaker azul")}, item, true).identityConflict, false);
+});

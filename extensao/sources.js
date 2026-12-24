@@ -1544,8 +1544,8 @@ export function validateGallery(gallery, item, automatic = false, crossCheck = f
     filterSize && privacyFilter.test(gallery.title) && privacySize(gallery.title) && !matchingPrivacyFilter ?
       "O tamanho do filtro na fonte diverge do título do Shopify." :
     capacity.conflict ? ["A capacidade de memória ou armazenamento do anúncio diverge do cadastro do Shopify.", capacity.evidence].filter(Boolean).join(" ") :
-    !officialT60 && variantConflict(searchPhrase(item), gallery.title) ? "A medida ou capacidade do anúncio diverge do cadastro do Shopify." :
-    variant.conflict || "");
+    variant.conflict || (!officialT60 && variantConflict(searchPhrase(item), gallery.title)
+      ? "A medida ou capacidade do anúncio diverge do cadastro do Shopify." : ""));
   const catalogConflict = incompatible && sameBarcode(item.barcode, gallery.barcode);
   const conflictMessage = catalogConflict
     ? `Possível erro no cadastro Shopify: o EAN ${item.barcode} aparece em um anúncio com especificações diferentes. ${incompatible}`

@@ -3,3 +3,4 @@ Correção dos três prints na 0.7.12. Motivo explícito VP2AB2A versus VP2AB4A,
 
 0.7.16. Chromium isolado, fila v42, 58594/58596/58697/58698/58699 com 7/3/2/3/3 fotos, 18 JPEG validados e cinco trocas de fonte. 58597 fora do escopo.
 Aviso ao abrir e reativar, consulta manual e falha de rede testados. Remoto versao.json ainda 0.7.15. ZIP local inclui edições preexistentes da busca e catálogo, sem publicação.
+Publicados v0.7.16 (1e33880) e versao.json (efb8b83). Opera exibiu aviso da pasta após recarregar painel. Fila validada 7/3/2/3/3 após trocar manualmente a foto branca do 58699 pela KaBuM. Correção automática na branch local correcao/ice-breaker-58699, pendente de nova versão.
