@@ -1,4 +1,5 @@
 export const VERSION_CHECK_URL = "https://raw.githubusercontent.com/TascaXD/PROJETOS/main/fotos-por-sku/versao.json";
+export const UPDATER_HOST_NAME = "com.syma.fotos_por_sku.updater";
 
 export function compareVersions(a, b) {
   const parse = (value) => String(value || "").trim().split(".").map((part) => Number.parseInt(part, 10) || 0);
@@ -48,4 +49,30 @@ export function extensionsPageUrl(userAgent = globalThis.navigator?.userAgent ||
   if (/\bOPR\//i.test(userAgent)) return "opera://extensions";
   if (/\bEdg\//i.test(userAgent)) return "edge://extensions";
   return "chrome://extensions";
+}
+
+export async function runNativeUpdate({
+  runtime = globalThis.chrome?.runtime,
+  hostName = UPDATER_HOST_NAME,
+} = {}) {
+  if (!runtime || typeof runtime.sendNativeMessage !== "function") {
+    return { ok: false, error: "Atualizador local indisponível neste navegador." };
+  }
+  try {
+    const response = await runtime.sendNativeMessage(hostName, { action: "update" });
+    if (!response || typeof response !== "object") {
+      return { ok: false, error: "Resposta inválida do atualizador local." };
+    }
+    return response;
+  } catch (error) {
+    const message = String(error?.message || error || "");
+    if (/not found|native messaging host/i.test(message)) {
+      return {
+        ok: false,
+        notInstalled: true,
+        error: "Atualizador ainda não instalado neste PC. Execute atualizador\\instalar-atualizador.cmd uma única vez.",
+      };
+    }
+    return { ok: false, error: message || "Não foi possível acionar o atualizador local." };
+  }
 }

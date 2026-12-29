@@ -1,0 +1,18 @@
+COMO INSTALAR (SO UMA VEZ NO PC):
+
+1. Extraia esta pasta inteira para um lugar fixo (NAO apague depois).
+2. No navegador, abra:
+   - Chrome: chrome://extensions
+   - Edge:   edge://extensions
+   - Opera:  opera://extensions
+   Ative o Modo do desenvolvedor, clique em 'Carregar sem compactacao'
+   e selecione a pasta 'extensao'.
+3. Copie o ID da extensao 'Fotos por SKU' (32 letras minusculas).
+4. Abra a pasta 'atualizador' e de dois cliques em 'instalar-atualizador.cmd'.
+   A pasta 'extensao' ja e detectada automaticamente.
+   E so colar o ID e apertar Enter.
+
+Pronto! Nas proximas versoes, basta clicar no botao 'Atualizar agora'
+dentro da propria extensao.
+
+Requisito: Python 3 instalado neste PC.

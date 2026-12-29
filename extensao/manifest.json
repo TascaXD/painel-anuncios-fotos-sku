@@ -9,7 +9,8 @@
     "unlimitedStorage",
     "activeTab",
     "scripting",
-    "contextMenus"
+    "contextMenus",
+    "nativeMessaging"
   ],
   "host_permissions": [
     "https://netcomputadores.com.br/*",

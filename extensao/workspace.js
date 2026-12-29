@@ -6,7 +6,7 @@ import { catalogWarnings, confirmPartNumbers, extractProductGallery, findSources
 import { chooseGallery, deduplicateGallery, galleryConfidence, minimumPhotoSize, photoDeduplicationVersion, photoResolution } from "./gallery-quality.js";
 import { downloadPhoto, photoPreview, toJpeg } from "./photos.js";
 import { kabumPhotoKey } from "./kabum.js";
-import { checkForUpdate, extensionsPageUrl } from "./update-check.js";
+import { checkForUpdate, extensionsPageUrl, runNativeUpdate } from "./update-check.js";
 
 const get = (selector) => document.querySelector(selector);
 const queue = get("#queue");
@@ -1350,11 +1350,39 @@ async function verifyExtensionUpdate(manual = false) {
   const banner = get("#update-banner");
   if (!banner) return;
   get("#update-banner-title").textContent =
-    local.available ? `Versão ${update.version} na pasta. Clique em Recarregar no gerenciador de extensões.` :
-      `Versão ${update.version} disponível. Atualize os arquivos da extensão e clique em Recarregar.`;
+    local.available ? `Versão ${update.version} pronta na pasta. Clique em Recarregar agora.` :
+      `Versão ${update.version} disponível. Clique em Atualizar agora.`;
   const notes = get("#update-banner-notes");
   notes.textContent = update.notes;
   notes.hidden = !update.notes;
+  const applyButton = get("#apply-update");
+  if (applyButton) {
+    applyButton.disabled = false;
+    applyButton.textContent = local.available ? "Recarregar agora" : "Atualizar agora";
+    applyButton.onclick = async () => {
+      if (local.available) {
+        chrome.runtime.reload();
+        return;
+      }
+      applyButton.disabled = true;
+      applyButton.textContent = "Atualizando...";
+      const result = await runNativeUpdate();
+      if (result.ok && result.updated) {
+        get("#update-banner-title").textContent = `Versão ${result.version} instalada. Recarregando...`;
+        setTimeout(() => chrome.runtime.reload(), 600);
+        return;
+      }
+      applyButton.disabled = false;
+      applyButton.textContent = "Atualizar agora";
+      if (result.ok && !result.updated) {
+        get("#update-banner-title").textContent = result.message || "Você já está na versão mais recente.";
+        return;
+      }
+      report(result.error || "Não foi possível atualizar automaticamente.");
+      notes.textContent = result.error || "Não foi possível atualizar automaticamente.";
+      notes.hidden = false;
+    };
+  }
   const targetUrl = extensionsPageUrl();
   get("#open-extensions").onclick = async () => {
     try {

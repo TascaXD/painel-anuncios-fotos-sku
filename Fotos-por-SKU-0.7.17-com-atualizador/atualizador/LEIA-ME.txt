@@ -1,0 +1,17 @@
+ATUALIZADOR FOTOS POR SKU (SEM PRECISAR DE PYTHON)
+==================================================
+
+1. Extraia os arquivos desta pasta para dentro da pasta 'atualizador'
+   (ao lado da pasta 'extensao' que voce ja colocou no navegador).
+   Se aparecer aviso para substituir arquivos, clique em SIM.
+
+2. De duplo clique em 'instalar-atualizador.exe' (ou 'instalar-atualizador.cmd').
+   Nao precisa de Python e nao precisa de permissao de administrador.
+
+3. Cole o ID da extensao 'Fotos por SKU' (32 letras minusculas) que aparece em:
+   Chrome: chrome://extensions
+   Edge:   edge://extensions
+   Opera:  opera://extensions
+
+4. Quando aparecer [OK], pronto! Nas proximas versoes basta clicar em
+   'Atualizar agora' dentro da propria extensao.
